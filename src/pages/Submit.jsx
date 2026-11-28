@@ -347,7 +347,6 @@ export default function Submit() {
   const renderStatus = () => (
     <div className={`${styles.statusBar} ${config && ready ? styles.statusOpen : ''}`} role="status">
       <div className={styles.wrap}><Icon name={config && ready ? 'upload' : 'lock'} /><span>{statusText}</span>
-        {config && ready && config.deadline && <span className={styles.statusMeta}>{copy.status.deadline(fmtDate(config.deadline, lang))}</span>}
         {config && ready && <span className={styles.statusMeta}>{copy.status.maxSize(maxLabel)}</span>}
       </div>
     </div>

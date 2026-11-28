@@ -8,7 +8,7 @@ export const SUBMIT_COPY = {
     heroText: 'فيديو واحد لكل فريق، للمسارَين الحضوري وعن بُعد. يُسجَّل الفريق من هذه الصفحة، ثم يرفع كل عضو إقراره الموقّع، ثم يُرفع الفيديو مباشرة دون الدخول إلى أي مجلد.',
     status: {
       open: 'باب التسليم مفتوح الآن', closed: 'باب التسليم مغلق حاليًا', notReady: 'خدمة الرفع قيد التجهيز، يُرجى المحاولة لاحقًا',
-      loading: 'جارٍ التحقق من حالة التسليم…', deadline: value => `آخر موعد للتسليم: ${value}`, maxSize: value => `الحد الأقصى لحجم الفيديو ${value}`,
+      loading: 'جارٍ التحقق من حالة التسليم…', maxSize: value => `الحد الأقصى لحجم الفيديو ${value}`,
     },
     modes: {
       title: 'نوع التسليم',
@@ -130,7 +130,7 @@ export const SUBMIT_COPY = {
     heroText: 'One video per team, for both the in-person and remote tracks. Register the team here, then each member uploads a signed declaration, then upload the video directly without entering any folder.',
     status: {
       open: 'Submissions are open now', closed: 'Submissions are currently closed', notReady: 'The upload service is being prepared, please come back later',
-      loading: 'Checking submission status…', deadline: value => `Submission deadline: ${value}`, maxSize: value => `Maximum video size ${value}`,
+      loading: 'Checking submission status…', maxSize: value => `Maximum video size ${value}`,
     },
     modes: {
       title: 'Start here',
