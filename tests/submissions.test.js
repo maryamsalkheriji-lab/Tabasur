@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MAX_MEMBERS, CONSENT_MAX_BYTES, consentExtension, normalizeNationalId, consentFileName } from '../server/submissions/keys.js'
-import { mobileKeyFromStored, nameKey, teamNameKey, driveFileName, parseMobile } from '../server/submissions/keys.js'
+import { mobileKeyFromStored, nameKey, teamNameKey, driveFileName, parseMobile, normalizeDriveLink, driveLinkName } from '../server/submissions/keys.js'
 import { resumableEndpoint, TUS_CHUNK_SIZE } from '../server/submissions/storage.js'
 import { createHandler, CHUNK_SIZE } from '../server/submissions/handler.js'
 import { createHarness, NATIONAL_ID, video, consentFile, b64, response } from './helpers/submissions-harness.mjs'
@@ -371,3 +371,94 @@ test('admin: overview with declarations and storage usage, settings, signed link
   assert.equal((await call(handler, { action: 'lookup', mobiles: ['0502222222', '0501111111'] })).body.results.map(r => r.status).join(','), 'ok,ok')
 })
 
+
+test('drive link: a team may hand in a Google Drive link instead of a file, under the same gates; it replaces and is replaced cleanly, and only the admin sees the link', async () => {
+  const FILE_LINK = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing'
+  const FOLDER_LINK = 'https://drive.google.com/drive/folders/1ZyXwVuTsRqPoNmLkJiHgFeDcBa543210'
+  // الروابط المقبولة والمرفوضة
+  assert.equal(normalizeDriveLink(`  ${FILE_LINK}  `), FILE_LINK)
+  assert.equal(normalizeDriveLink('drive.google.com/drive/folders/1ZyXwVuTsRqPoNmLkJiHgFeDcBa543210'), FOLDER_LINK)
+  assert.equal(normalizeDriveLink(`الفيديو ${FOLDER_LINK} شكرًا`), FOLDER_LINK)
+  assert.equal(normalizeDriveLink('http://docs.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit#x'), 'https://docs.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit')
+  for (const bad of ['', null, 'https://drive.google.com/drive/my-drive', 'https://drive.google.com/drive/u/0/home', 'https://youtu.be/1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+    'https://drive.google.com.evil.example/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view', 'javascript:alert(1)', 'x'.repeat(2500)]) assert.equal(normalizeDriveLink(bad), '', String(bad).slice(0, 60))
+  assert.equal(driveLinkName('TB-007', 'فريق النور/الإبداع', 'أسواق: المدينة؟'), 'TB-007 - فريق النور الإبداع - أسواق المدينة؟')
+
+  const repo = await freshDatabase()
+  const handler = createHandler({ repo, storage: storage(), verifyAdmin: async token => (token === 'admin-token' ? { id: 'u1', email: 'admin@example.com' } : null) })
+  const admin = { token: 'admin-token' }
+  const registered = await registerTeam(handler, 'فريق الرابط', 'life', ['0501111111', '0502222222'])
+  const auth = { code: registered.code, mobile: '0502222222' }
+  const send = (extra = {}) => call(handler, { action: 'submit_link', ...auth, title: 'أسواق المدينة', link: FILE_LINK, ...extra })
+  const mine = key => key.startsWith('submissions/life/TB-001/')
+
+  // الشروط نفسها: إقرارات مكتملة، عضو في الفريق، عنوان، ورابط Google Drive صالح
+  assert.deepEqual([(await send()).status, (await send()).body.code], [409, 'CONSENTS_MISSING'])
+  await signAll(handler, registered, '0501111111')
+  assert.equal((await send({ title: 'x' })).body.code, 'INVALID_TITLE')
+  assert.equal((await send({ link: 'https://youtu.be/abc' })).body.code, 'INVALID_LINK')
+  assert.equal((await send({ link: 'https://drive.google.com/drive/my-drive' })).body.code, 'INVALID_LINK')
+  assert.equal((await send({ mobile: '0505555555' })).body.code, 'NOT_A_MEMBER')
+  assert.equal((await send({ code: '' })).body.code, 'INVALID_REQUEST')
+
+  const sent = await send()
+  assert.equal(sent.status, 200, JSON.stringify(sent.body))
+  assert.equal(sent.body.replaced, false)
+  assert.deepEqual([sent.body.team.video.kind, sent.body.team.video.title, sent.body.team.video.fileName, sent.body.team.video.size], ['link', 'أسواق المدينة', 'TB-001 - فريق الرابط - أسواق المدينة', 0])
+  // بطاقة الفريق تُقرأ بالكود وحده، فلا تحمل الرابط أبدًا
+  assert.ok(!JSON.stringify(sent.body).includes('google.com'))
+  assert.ok(!JSON.stringify((await call(handler, { action: 'team', code: 'TB-001' })).body).includes('google.com'))
+
+  // المنظّمة ترى الرابط وتفتحه، ولا رابط تنزيل له ولا حجم في التخزين
+  let overview = await call(handler, { action: 'admin_overview' }, admin)
+  let row = overview.body.teams[0]
+  assert.equal(row.video.link, FILE_LINK)
+  assert.match(row.video.path, /^link:[a-z0-9]+$/)
+  assert.deepEqual([overview.body.stats.withVideo, overview.body.storage.usedBytes], [1, 0])
+  assert.deepEqual((await call(handler, { action: 'admin_video_url', teamId: row.id }, admin)).body, { ok: true, url: FILE_LINK, downloadUrl: null, link: true, expiresIn: null })
+
+  // القرار مربوط بالرابط الذي اتُّخذ عليه: رابط جديد يعيد الفريق إلى «بلا قرار»
+  assert.equal((await call(handler, { action: 'admin_review', teamId: row.id, status: 'qualified' }, admin)).body.review.status, 'qualified')
+  const relinked = await send({ link: FOLDER_LINK, title: 'نسخة المجلد' })
+  assert.deepEqual([relinked.status, relinked.body.replaced, relinked.body.team.video.title], [200, true, 'نسخة المجلد'])
+  row = (await call(handler, { action: 'admin_overview' }, admin)).body.teams[0]
+  assert.deepEqual([row.video.link, row.review.status, row.review.previous], [FOLDER_LINK, 'pending', 'qualified'])
+
+  // تعديل اسم الفريق يُبقي اسم العرض بلا امتداد
+  const renamed = await call(handler, { action: 'rename_team', ...auth, name: 'فريق الرابط الجديد' })
+  assert.equal(renamed.body.team.video.fileName, 'TB-001 - فريق الرابط الجديد - نسخة المجلد')
+
+  // ملف مرفوع يحل محل الرابط: لا شيء يُحذف من التخزين، والرابط يزول
+  const start = await call(handler, { action: 'start', team: { mode: 'existing', ...auth }, video: video() })
+  assert.deepEqual([start.status, start.body.upload.replaces], [200, true])
+  await uploadBytes(start.body.upload)
+  const uploaded = await call(handler, { action: 'complete', code: 'TB-001', uploadId: start.body.upload.uploadId })
+  assert.deepEqual([uploaded.status, uploaded.body.team.video.kind, uploaded.body.team.video.size], [200, 'file', video().size])
+  row = (await call(handler, { action: 'admin_overview' }, admin)).body.teams[0]
+  assert.equal(row.video.link, null)
+  assert.deepEqual(fake.videos().map(v => v.key).filter(mine), [`submissions/${start.body.upload.objectPath}`])
+  assert.ok(!(await repo.db.query("select action from public.tb_upload_log where action = 'previous_remove_failed'")).rows.length)
+
+  // رابط يحل محل الملف المرفوع: الملف السابق يُحذف من التخزين، ورفع معلّق يُلغى
+  const pending = await call(handler, { action: 'start', team: { mode: 'existing', ...auth }, video: video({ fileName: 'other.mp4', size: 1024 * 1024 }) })
+  assert.equal(pending.status, 200)
+  const back = await send()
+  assert.deepEqual([back.status, back.body.replaced, back.body.team.video.kind, back.body.team.pending], [200, true, 'link', null])
+  assert.deepEqual(fake.videos().map(v => v.key).filter(mine), [])
+  assert.equal((await call(handler, { action: 'complete', code: 'TB-001', uploadId: pending.body.upload.uploadId })).body.code, 'UPLOAD_NOT_FOUND')
+
+  // الحذف للقائد فقط، ولا يحتاج التخزين لأن الرابط ليس ملفًا فيه
+  const noStorage = createHandler({ repo, storage: null, verifyAdmin: async () => ({ id: 'u1', email: 'admin@example.com' }) })
+  assert.equal((await call(noStorage, { action: 'remove_video', ...auth })).body.code, 'LEADER_ONLY')
+  const removed = await call(noStorage, { action: 'remove_video', code: 'TB-001', mobile: '0501111111' })
+  assert.deepEqual([removed.status, removed.body.team.video], [200, null])
+  assert.equal((await repo.db.query('select video_web_link from public.tb_teams')).rows[0].video_web_link, null)
+
+  // يعمل التسليم بالرابط حتى لو كان التخزين غير مضبوط، ويُرفض بعد إغلاق الباب، وحذف الفريق لا يرسل الرابط إلى التخزين
+  assert.equal((await call(noStorage, { action: 'submit_link', ...auth, title: 'أسواق المدينة', link: FILE_LINK })).status, 200)
+  await repo.writeSetting('submissions', { open: false })
+  assert.equal((await send()).body.code, 'SUBMISSIONS_CLOSED')
+  row = (await call(handler, { action: 'admin_overview' }, admin)).body.teams[0]
+  assert.equal((await call(handler, { action: 'admin_delete_team', teamId: row.id }, admin)).status, 200)
+  assert.equal((await repo.db.query('select count(*)::int as n from public.tb_teams')).rows[0].n, 0)
+})

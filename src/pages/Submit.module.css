@@ -119,6 +119,18 @@
 .lookupRow { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px; }
 .codeInput { font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;font-weight:700;text-transform:uppercase; }
 .replaceForm { display:grid;gap:14px;padding-top:6px;border-top:1px solid var(--rule); }
+/* طريقة التسليم: رفع الملف أو رابط Google Drive */
+.methodSwitch { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+.methodOption { position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--rule);background:var(--paper);color:var(--ink-700);font-size:15px;font-weight:700;line-height:1.5;text-align:center;cursor:pointer;transition:border-color .2s,box-shadow .2s,color .2s; }
+.methodOption input { position:absolute;opacity:0;width:1px;height:1px; }
+.methodOption svg { width:20px;height:20px;flex:none; }
+.methodOption:hover { border-color:var(--green-600); }
+.methodOption:focus-within { box-shadow:0 0 0 3px rgba(10,189,112,.25); }
+.methodActive { border-color:var(--green-500);box-shadow:0 0 0 3px rgba(10,189,112,.18);color:var(--green-700); }
+.confirmRow { display:flex;align-items:flex-start;gap:10px;font-size:14.5px;line-height:1.8;color:var(--ink-700);cursor:pointer; }
+.confirmRow input { width:20px;height:20px;margin-top:4px;flex:none;accent-color:#0ABD70; }
+.linkBadge { display:inline-flex;align-items:center;gap:6px; }
+.linkBadge svg { width:15px;height:15px; }
 
 /* بطاقة الفريق */
 .card { border-radius:14px;border:1px solid var(--rule);background:var(--paper-tint);overflow:hidden; }

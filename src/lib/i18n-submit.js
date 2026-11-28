@@ -23,6 +23,7 @@ export const SUBMIT_COPY = {
         'الشخص الواحد في فريق واحد فقط، بالاسم وبرقم الجوال.',
         'يمكن أن يجمع الفريق مشاركين من المسار الحضوري والمسار عن بُعد.',
         'يعبّئ كل عضو نموذج الإقرار ويوقّعه ويُرفع هنا قبل رفع الفيديو.',
+        'يُسلَّم الفيديو برفع الملف مباشرة، أو برابط Google Drive متاح لكل من لديه الرابط.',
       ],
     },
     team: {
@@ -42,6 +43,10 @@ export const SUBMIT_COPY = {
       file: 'ملف الفيديو', choose: 'اختيار ملف الفيديو', change: 'تغيير الملف', drop: 'أو إفلات الملف هنا',
       hint: max => `MP4 أو MOV، بحد أقصى ${max}.`, notVideo: 'الملف المختار ليس ملف فيديو.', tooLarge: max => `حجم الملف أكبر من الحد المسموح (${max}).`,
       replaceTitle: 'استبدال الفيديو', replaceText: 'عند اكتمال رفع الفيديو الجديد يُحذف الفيديو السابق تلقائيًا.',
+      method: 'طريقة التسليم', methodFile: 'رفع ملف الفيديو', methodLink: 'رابط Google Drive',
+      link: 'رابط الفيديو في Google Drive', linkPlaceholder: 'https://drive.google.com/…',
+      linkHint: 'يُلصق هنا رابط ملف الفيديو، أو رابط المجلد الذي يحويه. يُرجى إبقاء الملف في مكانه ومشاركته مفتوحة حتى إعلان النتائج.',
+      linkConfirm: 'مشاركة الرابط مضبوطة على «أي شخص لديه الرابط»، ليتمكن المنظّمون من مشاهدة الفيديو.',
     },
     consent: {
       sectionTitle: 'إقرارات الأعضاء',
@@ -67,7 +72,7 @@ export const SUBMIT_COPY = {
       back: 'رجوع', replace: 'استبدال الفيديو', remove: 'حذف الفيديو', removeConfirm: 'هل تريدون حذف الفيديو الحالي؟ يمكن رفع غيره بعد الحذف.',
       cancelUpload: 'إلغاء الرفع', retry: 'متابعة الرفع', copyCode: 'نسخ الكود', copied: 'تم النسخ', whatsapp: 'حفظ الإيصال في واتساب',
       home: 'العودة إلى الرئيسية', working: 'لحظة…',
-      rename: 'تعديل اسم الفريق', saveName: 'حفظ الاسم', cancel: 'إلغاء',
+      rename: 'تعديل اسم الفريق', saveName: 'حفظ الاسم', cancel: 'إلغاء', submitLink: 'تسليم الرابط',
     },
     existing: {
       code: 'كود الفريق', codePlaceholder: 'TB-000', mobile: 'رقم جوال أحد الأعضاء',
@@ -76,7 +81,7 @@ export const SUBMIT_COPY = {
     card: {
       title: 'بطاقة الفريق', code: 'كود الفريق', team: 'الفريق', track: 'المسار', members: 'الأعضاء', leader: 'قائد الفريق',
       video: 'الفيديو المعتمد', noVideo: 'لم يُرفع فيديو بعد.', pending: 'يوجد رفع سابق لم يكتمل؛ يمكن إعادة رفع الملف نفسه لإكماله.',
-      uploadedAt: 'وقت الرفع', size: 'الحجم', keepCode: 'يُرجى الاحتفاظ بالكود؛ فهو لازم لعرض الفريق أو استبدال الفيديو.',
+      uploadedAt: 'وقت الرفع', size: 'الحجم', driveLink: 'رابط Google Drive', submittedAt: 'وقت التسليم', keepCode: 'يُرجى الاحتفاظ بالكود؛ فهو لازم لعرض الفريق أو استبدال الفيديو.',
       consents: 'الإقرارات', consentOk: 'الإقرار مرفوع', consentMissing: 'الإقرار مطلوب',
     },
     progress: {
@@ -85,7 +90,7 @@ export const SUBMIT_COPY = {
     },
     success: {
       title: 'تم استلام فيديو الفريق', text: 'سُجّل الفيديو باسم الفريق ووصل إلى المنظّمين، وهذا هو الإيصال.',
-      created: 'تم رفع الفيديو بنجاح.', replaced: 'تم استبدال الفيديو بنجاح.', removed: 'تم حذف الفيديو، ويمكن رفع غيره.', renamed: 'تم تعديل اسم الفريق.',
+      created: 'تم رفع الفيديو بنجاح.', replaced: 'تم استبدال الفيديو بنجاح.', removed: 'تم حذف الفيديو، ويمكن رفع غيره.', renamed: 'تم تعديل اسم الفريق.', linked: 'تم تسليم رابط الفيديو بنجاح.',
     },
     errors: {
       NETWORK: 'تعذّر الاتصال بالخادم. يُرجى التحقق من الإنترنت ثم إعادة المحاولة.',
@@ -105,6 +110,8 @@ export const SUBMIT_COPY = {
       INVALID_VIDEO: 'يُرجى اختيار ملف فيديو بصيغة MP4 أو MOV.',
       VIDEO_TOO_LARGE: 'حجم الفيديو أكبر من الحد المسموح.',
       INVALID_TITLE: 'يُرجى كتابة عنوان للفيديو من حرفين على الأقل.',
+      INVALID_LINK: 'يُرجى لصق رابط ملف أو مجلد من Google Drive، يبدأ بـ drive.google.com.',
+      LINK_NOT_CONFIRMED: 'يُرجى تأكيد أن مشاركة الرابط مضبوطة على «أي شخص لديه الرابط».',
       CONSENTS_MISSING: 'لا يمكن رفع الفيديو قبل اكتمال إقرارات جميع الأعضاء.',
       INVALID_NATIONAL_ID: 'يُرجى كتابة رقم الهوية أو الإقامة أو الجواز كما في الإقرار (من 5 إلى 20 خانة).',
       INVALID_CONSENT_FILE: 'ملف الإقرار يجب أن يكون PDF أو صورة JPG أو PNG.',
@@ -145,6 +152,7 @@ export const SUBMIT_COPY = {
         'A person can be in one team only, by name and by mobile number.',
         'A team may combine participants from the in-person and remote tracks.',
         'Each member fills in and signs the declaration form, uploaded here before the video.',
+        'Submit the video by uploading the file, or with a Google Drive link open to anyone with the link.',
       ],
     },
     team: {
@@ -164,6 +172,10 @@ export const SUBMIT_COPY = {
       file: 'Video file', choose: 'Choose video file', change: 'Change file', drop: 'or drag the file here',
       hint: max => `MP4 or MOV, up to ${max}.`, notVideo: 'The selected file is not a video.', tooLarge: max => `The file is larger than the allowed limit (${max}).`,
       replaceTitle: 'Replace the video', replaceText: 'Once the new video finishes uploading, the previous one is removed automatically.',
+      method: 'How to submit', methodFile: 'Upload the video file', methodLink: 'Google Drive link',
+      link: 'Google Drive link to the video', linkPlaceholder: 'https://drive.google.com/…',
+      linkHint: 'Paste the link to the video file, or to the folder that contains it. Keep the file in place and its sharing open until results are announced.',
+      linkConfirm: 'Sharing is set to “Anyone with the link”, so the organizers can watch the video.',
     },
     consent: {
       sectionTitle: 'Member declarations',
@@ -189,7 +201,7 @@ export const SUBMIT_COPY = {
       back: 'Back', replace: 'Replace video', remove: 'Delete video', removeConfirm: 'Delete the current video? You can upload another one afterwards.',
       cancelUpload: 'Cancel upload', retry: 'Resume upload', copyCode: 'Copy code', copied: 'Copied', whatsapp: 'Save receipt to WhatsApp',
       home: 'Back to home', working: 'One moment…',
-      rename: 'Edit team name', saveName: 'Save name', cancel: 'Cancel',
+      rename: 'Edit team name', saveName: 'Save name', cancel: 'Cancel', submitLink: 'Submit the link',
     },
     existing: {
       code: 'Team code', codePlaceholder: 'TB-000', mobile: 'Mobile number of any member',
@@ -198,7 +210,7 @@ export const SUBMIT_COPY = {
     card: {
       title: 'Team card', code: 'Team code', team: 'Team', track: 'Track', members: 'Members', leader: 'Team leader',
       video: 'Submitted video', noVideo: 'No video uploaded yet.', pending: 'A previous upload did not finish; upload the same file again to complete it.',
-      uploadedAt: 'Uploaded at', size: 'Size', keepCode: 'Keep the code: you need it to view the team or replace the video.',
+      uploadedAt: 'Uploaded at', size: 'Size', driveLink: 'Google Drive link', submittedAt: 'Submitted at', keepCode: 'Keep the code: you need it to view the team or replace the video.',
       consents: 'Declarations', consentOk: 'Declaration uploaded', consentMissing: 'Declaration required',
     },
     progress: {
@@ -207,7 +219,7 @@ export const SUBMIT_COPY = {
     },
     success: {
       title: 'Your team video was received', text: 'The video is registered under your team and has reached the organizers. This is your receipt.',
-      created: 'Video uploaded successfully.', replaced: 'Video replaced successfully.', removed: 'Video deleted; you can upload another one.', renamed: 'Team name updated.',
+      created: 'Video uploaded successfully.', replaced: 'Video replaced successfully.', removed: 'Video deleted; you can upload another one.', renamed: 'Team name updated.', linked: 'Video link submitted successfully.',
     },
     errors: {
       NETWORK: 'Could not reach the server. Check your connection and try again.',
@@ -227,6 +239,8 @@ export const SUBMIT_COPY = {
       INVALID_VIDEO: 'Choose a video file in MP4 or MOV format.',
       VIDEO_TOO_LARGE: 'The video is larger than the allowed limit.',
       INVALID_TITLE: 'Enter a video title of at least two characters.',
+      INVALID_LINK: 'Paste a Google Drive file or folder link, starting with drive.google.com.',
+      LINK_NOT_CONFIRMED: 'Confirm that sharing is set to “Anyone with the link”.',
       CONSENTS_MISSING: 'The video cannot be uploaded until every member’s declaration is in.',
       INVALID_NATIONAL_ID: 'Enter the national ID, iqama or passport number as written on the declaration (5 to 20 characters).',
       INVALID_CONSENT_FILE: 'The declaration must be a PDF or a JPG/PNG image.',

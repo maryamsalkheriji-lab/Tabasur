@@ -114,3 +114,26 @@ export function consentFileName(code, memberName, ext) {
   const safe = value => cleanText(value, 60).replace(/[\\/:*?"<>|#%{}$~]/g, ' ').replace(/\s+/g, ' ').trim()
   return `${code} - ${safe(memberName)} - إقرار.${ext}`
 }
+
+/* ─── تسليم الفيديو برابط Google Drive بدل رفع الملف ─── */
+const DRIVE_HOSTS = Object.freeze(['drive.google.com', 'docs.google.com'])
+// يقبل رابط ملف أو مجلد في Google Drive فقط ويعيده بصيغة https نظيفة، أو نصًا فارغًا إن لم يكن رابطًا صالحًا.
+// يُشترط أن يحمل الرابط معرّف ملف أو مجلد، حتى لا يُقبل رابط «ملفاتي» العام الذي لا يفتح شيئًا لغير صاحبه.
+export function normalizeDriveLink(value) {
+  const text = String(value || '').normalize('NFC').trim()
+  if (!text || text.length > 2000) return ''
+  const match = /(?:https?:\/\/)?(?:drive|docs)\.google\.com\/[^\s<>"']+/i.exec(text)
+  if (!match) return ''
+  let url
+  try { url = new URL(/^https?:\/\//i.test(match[0]) ? match[0] : `https://${match[0]}`) } catch { return '' }
+  if (!DRIVE_HOSTS.includes(url.hostname.toLowerCase()) || url.username || url.password || url.port) return ''
+  if (!/[A-Za-z0-9_-]{15,}/.test(url.pathname + url.search)) return ''
+  url.protocol = 'https:'
+  url.hash = ''
+  return url.href.length <= 600 ? url.href : ''
+}
+// اسم العرض لتسليم بالرابط: كود الفريق - اسم الفريق - عنوان الفيديو (بلا امتداد لأنه ليس ملفًا في التخزين)
+export function driveLinkName(code, teamName, title) {
+  const safe = value => cleanText(value, 60).replace(/[\\/:*?"<>|#%{}$~]/g, ' ').replace(/\s+/g, ' ').trim()
+  return [code, safe(teamName), safe(title)].filter(Boolean).join(' - ')
+}

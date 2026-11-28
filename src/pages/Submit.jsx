@@ -5,7 +5,7 @@ import { remoteTracks, formatBytes } from '../lib/remote-camp'
 import { DEFAULT_COUNTRY, validateMobile } from '../lib/phone'
 import PhoneInput from '../components/PhoneInput'
 import {
-  callSubmissions, uploadResumable, uploadSigned, normalizeTeamCode, isVideoFile, isConsentFile, receiptText, whatsappShareUrl,
+  callSubmissions, uploadResumable, uploadSigned, normalizeTeamCode, isVideoFile, isConsentFile, normalizeDriveLink, receiptText, whatsappShareUrl,
   MAX_MEMBERS, CONSENT_MAX_BYTES, CONSENT_TEMPLATE_URL, SubmissionError,
 } from '../lib/submissions'
 import { submissionErrorMessage } from '../lib/i18n-submit'
@@ -29,6 +29,7 @@ function Icon({ name }) {
     info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
     trash: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
     refresh: <><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 4v5h-5" /></>,
+    link: <><path d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.2 1.2" /><path d="M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.2-1.2" /></>,
     external: <><path d="M14 4h6v6M20 4 10 14" /><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></>,
   }
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
@@ -58,6 +59,10 @@ export default function Submit() {
   const [title, setTitle] = useState('')
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState('')
+  // طريقة التسليم: رفع الملف أو رابط Google Drive
+  const [method, setMethod] = useState('file')
+  const [link, setLink] = useState('')
+  const [linkConfirmed, setLinkConfirmed] = useState(false)
   // فريق موجود
   const [codeInput, setCodeInput] = useState('')
   const [memberPhone, setMemberPhone] = useState({ country: DEFAULT_COUNTRY, number: '' })
@@ -150,7 +155,7 @@ export default function Submit() {
     setFile(selected)
   }
 
-  function resetVideoForm() { setTitle(''); setFile(null); setFileError('') }
+  function resetVideoForm() { setTitle(''); setFile(null); setFileError(''); setMethod('file'); setLink(''); setLinkConfirmed(false) }
 
   /* ─── إقرارات الأعضاء ─── */
   const formOf = memberId => consentForms[memberId] || emptyConsentForm()
@@ -264,6 +269,7 @@ export default function Submit() {
 
   function validateVideoForm() {
     if (title.trim().length < 2) return 'INVALID_TITLE'
+    if (method === 'link') return !normalizeDriveLink(link) ? 'INVALID_LINK' : !linkConfirmed ? 'LINK_NOT_CONFIRMED' : null
     if (!file) return 'INVALID_VIDEO'
     return null
   }
@@ -313,7 +319,18 @@ export default function Submit() {
     if (!validateMobile(memberPhone.country, memberPhone.number).ok) return showError('INVALID_MOBILE')
     const problem = validateVideoForm()
     if (problem) return showError(problem)
+    if (method === 'link') return submitLink()
     await runUpload({ team: { mode: 'existing', code: team.code, mobile: memberPhone.number, country: memberPhone.country }, video: videoPayload() })
+  }
+
+  // التسليم برابط Google Drive: لا رفع، يُحفظ الرابط ويظهر الإيصال مباشرة
+  async function submitLink() {
+    setBusy(true)
+    try {
+      const data = await callSubmissions('submit_link', { code: team.code, mobile: memberPhone.number, country: memberPhone.country, title: title.trim(), link: normalizeDriveLink(link) })
+      setTeam(data.team); setOutcome(data.replaced ? 'replaced' : 'linked'); setReplacing(false); setView('done'); resetVideoForm()
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch { /* بيئة بلا نافذة */ }
+    } catch (err) { showError(err.code || 'UNKNOWN', err.extra || {}) } finally { setBusy(false) }
   }
 
   async function removeVideo() {
@@ -371,7 +388,9 @@ export default function Submit() {
           </div>
           <div><span className={styles.eyebrow}>{copy.card.video}</span>
             {data.video
-              ? <div className={styles.videoMeta}><strong>{data.video.title}</strong><small dir="auto">{data.video.fileName}</small><small>{copy.card.size}: {formatBytes(data.video.size, lang)} · {copy.card.uploadedAt}: {fmtDate(data.video.uploadedAt, lang)}</small></div>
+              ? data.video.kind === 'link'
+                ? <div className={styles.videoMeta}><strong>{data.video.title}</strong><small className={styles.linkBadge}><Icon name="link" /> {copy.card.driveLink}</small><small>{copy.card.submittedAt}: {fmtDate(data.video.uploadedAt, lang)}</small></div>
+                : <div className={styles.videoMeta}><strong>{data.video.title}</strong><small dir="auto">{data.video.fileName}</small><small>{copy.card.size}: {formatBytes(data.video.size, lang)} · {copy.card.uploadedAt}: {fmtDate(data.video.uploadedAt, lang)}</small></div>
               : <p className={styles.muted}>{copy.card.noVideo}</p>}
             {!compact && data.pending && !data.video && <p className={styles.pendingNote}><Icon name="info" /> {copy.card.pending}</p>}
           </div>
@@ -449,7 +468,26 @@ export default function Submit() {
         <label htmlFor={`${idPrefix}-title`}>{copy.video.title}<span className="req">•</span></label>
         <input className="input" id={`${idPrefix}-title`} type="text" maxLength={80} placeholder={copy.video.titlePlaceholder} value={title} onChange={event => setTitle(event.target.value)} required />
       </div>
-      <div className="field">
+      <div className={styles.methodSwitch} role="radiogroup" aria-label={copy.video.method}>
+        {[['file', 'upload', copy.video.methodFile], ['link', 'link', copy.video.methodLink]].map(([value, icon, label]) => (
+          <label key={value} className={`${styles.methodOption} ${method === value ? styles.methodActive : ''}`} id={`${idPrefix}-method-${value}`}>
+            <input type="radio" name={`${idPrefix}-method`} value={value} checked={method === value} onChange={() => { setMethod(value); setError('') }} />
+            <Icon name={icon} /><span>{label}</span>
+          </label>
+        ))}
+      </div>
+      {method === 'link' && <>
+        <div className="field">
+          <label htmlFor={`${idPrefix}-link`}>{copy.video.link}<span className="req">•</span></label>
+          <input className="input" id={`${idPrefix}-link`} type="url" inputMode="url" dir="ltr" autoComplete="off" maxLength={2000} placeholder={copy.video.linkPlaceholder} value={link} onChange={event => setLink(event.target.value)} />
+          <div className="hint">{copy.video.linkHint}</div>
+        </div>
+        <label className={styles.confirmRow} htmlFor={`${idPrefix}-link-confirm`}>
+          <input id={`${idPrefix}-link-confirm`} type="checkbox" checked={linkConfirmed} onChange={event => setLinkConfirmed(event.target.checked)} />
+          <span>{copy.video.linkConfirm}</span>
+        </label>
+      </>}
+      {method === 'file' && <div className="field">
         <label htmlFor={`${idPrefix}-file`}>{copy.video.file}<span className="req">•</span></label>
         <div className={`${styles.dropzone} ${file ? styles.dropzoneFilled : ''} ${fileError ? styles.dropzoneError : ''}`}
           onDragOver={event => { event.preventDefault() }}
@@ -461,7 +499,7 @@ export default function Submit() {
             : <label htmlFor={`${idPrefix}-file`} className={styles.dropLabel}><Icon name="upload" /><strong>{copy.video.choose}</strong><span>{copy.video.drop}</span><small>{copy.video.hint(maxLabel)}</small></label>}
         </div>
         {fileError && <div className="error-msg">{fileError}</div>}
-      </div>
+      </div>}
     </>
   )
 
@@ -570,7 +608,7 @@ export default function Submit() {
           <div className={styles.section}>
             {renderTeamCard(team)}
             {notice && <div className={styles.notice} role="status">{notice}</div>}
-            {error && <div className="form-error-banner" role="alert">{error}</div>}
+            {error && (!replacing || renaming) && <div className="form-error-banner" role="alert">{error}</div>}
             {!renaming && <div className={styles.actions}>
               <button type="button" className={styles.ghost} onClick={() => { setNewName(team.name); setRenaming(true); setError(''); setNotice('') }} disabled={busy || !ready} id="rename-team"><Icon name="edit" /> {copy.actions.rename}</button>
             </div>}
@@ -599,8 +637,9 @@ export default function Submit() {
             {replacing && <form onSubmit={submitVideo} noValidate className={styles.replaceForm} id="replace-form">
               {team.video && <p className={styles.hintText}><strong>{copy.video.replaceTitle}:</strong> {copy.video.replaceText}</p>}
               {renderVideoFields('replace')}
+              {error && <div className="form-error-banner" role="alert" id="video-error">{error}</div>}
               <div className={styles.actions}>
-                <button type="submit" className={styles.primary} disabled={busy || !ready || !consentsComplete} id="submit-replace"><Icon name="upload" /> {busy ? copy.actions.working : team.video ? copy.actions.submitReplace : copy.actions.submitFirst}</button>
+                <button type="submit" className={styles.primary} disabled={busy || !ready || !consentsComplete} id="submit-replace"><Icon name={method === 'link' ? 'link' : 'upload'} /> {busy ? copy.actions.working : method === 'link' ? copy.actions.submitLink : team.video ? copy.actions.submitReplace : copy.actions.submitFirst}</button>
                 <button type="button" className={styles.ghost} onClick={() => { setReplacing(false); setError('') }}>{copy.actions.back}</button>
               </div>
             </form>}
@@ -632,7 +671,7 @@ export default function Submit() {
       {view === 'done' && team && <section className={styles.receipt} id="submit-receipt">
         <div className={styles.successIcon}><Icon name="check" /></div>
         <h2>{copy.success.title}</h2>
-        <p>{copy.success.text} <strong>{outcome === 'replaced' ? copy.success.replaced : copy.success.created}</strong></p>
+        <p>{copy.success.text} <strong>{outcome === 'replaced' ? copy.success.replaced : outcome === 'linked' ? copy.success.linked : copy.success.created}</strong></p>
         {renderTeamCard(team, true)}
         <p className={styles.keepCode}><Icon name="info" /> {copy.card.keepCode}</p>
         <div className={styles.actions}>

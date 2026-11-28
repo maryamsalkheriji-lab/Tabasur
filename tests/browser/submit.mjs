@@ -1,7 +1,7 @@
 // End-to-end check of the team submission page against a local Vite server that runs the real API handler on an
 // in-process Postgres (PGlite) and a fake Supabase Storage (TUS resumable uploads + signed PUT for declarations). Covers:
 // register → a signed declaration per member → video upload → receipt, lookup by code and by mobile, replacing the video,
-// the one-person-one-team rule, the declaration gate, validation messages, and phone-width layout.
+// the one-person-one-team rule, the declaration gate, handing in a Google Drive link instead of a file, validation messages, and phone-width layout.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -69,7 +69,8 @@ try {
     await page.locator('#submit-title').waitFor()
     await page.evaluate(() => document.fonts.ready)
     assert.match(await page.locator('[role="status"]').first().innerText(), /مفتوح الآن/)
-    assert.equal(await page.locator('#submit-rules li').count(), 5)
+    assert.equal(await page.locator('#submit-rules li').count(), 6)
+    assert.match(await page.locator('#submit-rules').innerText(), /رابط Google Drive/)
     assert.match(await page.locator('#submit-rules').innerText(), /نموذج الإقرار/)
     if (shots) await page.screenshot({ path: `${shots}/submit-choose-ar-390.png`, fullPage: true })
     await page.locator('#mode-new').click()
@@ -222,6 +223,66 @@ try {
     await page.close()
     console.log('PASS governance: taken member refused, lookup by code and by mobile, replacement removed the old file, declaration replaced, non-member blocked')
   }
+  // ─── 2ب) التسليم برابط Google Drive بدل رفع الملف: يحل محل الملف المرفوع، والرابط لا يظهر في البطاقة (عربي، جوال) ───
+  {
+    const DRIVE_LINK = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing'
+    const { page, errors } = await newPage('ar', 390)
+    await page.goto(`${base}/tabsur/submit`)
+    await page.locator('#mode-existing').click()
+    await page.fill('#team-code', 'TB-001')
+    await page.locator('#existing-team input[type="tel"]').fill('0501111111')
+    await page.locator('#lookup-team').click()
+    await page.locator('#team-card').waitFor()
+    await page.locator('#replace-video').click()
+    assert.ok(await page.locator('#replace-method-file input').isChecked(), 'uploading the file stays the default')
+    assert.equal(await page.locator('#replace-link').count(), 0)
+    await page.locator('#replace-method-link').click()
+    assert.equal(await page.locator('#replace-file').count(), 0, 'the file field gives way to the link field')
+    assert.match(await page.locator('#submit-replace').innerText(), /تسليم الرابط/)
+    await page.fill('#replace-title', 'نسخة الرابط')
+    await page.locator('#submit-replace').click()
+    assert.match(await page.locator('#video-error').innerText(), /Google Drive/)
+    await page.fill('#replace-link', 'https://youtu.be/abcdefghijklmnopqrstuvwxyz')
+    await page.locator('#submit-replace').click()
+    assert.match(await page.locator('#video-error').innerText(), /drive\.google\.com/)
+    await page.fill('#replace-link', DRIVE_LINK)
+    await page.locator('#submit-replace').click()
+    assert.match(await page.locator('#video-error').innerText(), /أي شخص لديه الرابط/)
+    assert.equal(await page.locator('[role="alert"]').count(), 1, 'the message shows once, next to the button')
+    await page.evaluate(() => document.fonts.ready)
+    await noOverflow(page, 'link form 390')
+    if (shots) await page.locator('#video-section').screenshot({ path: `${shots}/submit-link-form-ar-390.png` })
+    await page.locator('#replace-link-confirm').check()
+    await page.locator('#submit-replace').click()
+    await page.locator('#submit-receipt').waitFor({ timeout: 15000 })
+    const receipt = await page.locator('#submit-receipt').innerText()
+    assert.match(receipt, /نسخة الرابط/)
+    assert.match(receipt, /رابط Google Drive/)
+    assert.match(receipt, /تم استبدال الفيديو بنجاح/)
+    assert.ok(!receipt.includes('drive.google.com'), 'the link itself is not shown on the card')
+    assert.match(decodeURIComponent(await page.locator('#share-whatsapp').getAttribute('href')), /نسخة الرابط \(رابط Google Drive\)/)
+    assert.equal(fake.videos().length, 0, 'the uploaded file left the bucket once the link replaced it')
+    await noOverflow(page, 'link receipt 390')
+    if (shots) await page.screenshot({ path: `${shots}/submit-link-receipt-ar-390.png`, fullPage: true })
+    // العودة إلى رفع ملف تعيد الفيديو ملفًا في الحاوية
+    await page.goto(`${base}/tabsur/submit`)
+    await page.locator('#mode-existing').click()
+    await page.fill('#team-code', 'TB-001')
+    await page.locator('#existing-team input[type="tel"]').fill('0501111111')
+    await page.locator('#lookup-team').click()
+    await page.locator('#team-card').waitFor()
+    assert.match(await page.locator('#team-card').innerText(), /رابط Google Drive/)
+    await page.locator('#replace-video').click()
+    await page.fill('#replace-title', 'ملف من جديد')
+    await page.setInputFiles('#replace-file', videoPath)
+    await page.locator('#submit-replace').click()
+    await page.locator('#submit-receipt').waitFor({ timeout: 60000 })
+    assert.match(await page.locator('#submit-receipt').innerText(), /ملف من جديد\.mp4/)
+    assert.equal(fake.videos().length, 1)
+    assert.deepEqual(errors, [], errors.join('\n'))
+    await page.close()
+    console.log('PASS drive link: validated, confirmed, replaced the uploaded file, link hidden from the card, and a file upload replaced the link again')
+  }
   // ─── 3) تخطيط الشاشات الصغيرة بلا تمرير أفقي ───
   for (const [lang, width] of [['ar', 320], ['en', 390], ['ar', 768], ['en', 1440]]) {
     const { page, errors } = await newPage(lang, width)
@@ -240,6 +301,8 @@ try {
     await page.locator('#lookup-team').click()
     await page.locator('#consents').waitFor()
     await page.locator('#consent-0').getByRole('button').first().click() // استبدال الإقرار: يفتح النموذج
+    await page.locator('#replace-video').click()
+    await page.locator('#replace-method-link').click() // نموذج الرابط مفتوح أيضًا
     await page.evaluate(() => document.fonts.ready)
     await noOverflow(page, `${lang} team screen at ${width}px`)
     if (shots && width === 320) await page.screenshot({ path: `${shots}/submit-team-${lang}-${width}.png`, fullPage: true })

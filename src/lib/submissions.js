@@ -45,6 +45,21 @@ export function isVideoFile(file) {
   return VIDEO_EXTENSIONS.includes(ext) || /^video\//.test(file.type || '')
 }
 
+// رابط ملف أو مجلد في Google Drive (المنطق نفسه في الخادم: server/submissions/keys.js). يعيد الرابط نظيفًا أو نصًا فارغًا.
+export function normalizeDriveLink(value) {
+  const text = String(value || '').normalize('NFC').trim()
+  if (!text || text.length > 2000) return ''
+  const match = /(?:https?:\/\/)?(?:drive|docs)\.google\.com\/[^\s<>"']+/i.exec(text)
+  if (!match) return ''
+  let url
+  try { url = new URL(/^https?:\/\//i.test(match[0]) ? match[0] : `https://${match[0]}`) } catch { return '' }
+  if (!['drive.google.com', 'docs.google.com'].includes(url.hostname.toLowerCase()) || url.username || url.password || url.port) return ''
+  if (!/[A-Za-z0-9_-]{15,}/.test(url.pathname + url.search)) return ''
+  url.protocol = 'https:'
+  url.hash = ''
+  return url.href.length <= 600 ? url.href : ''
+}
+
 export function isConsentFile(file) {
   if (!file) return false
   const ext = (/\.([a-z0-9]{2,5})$/i.exec(file.name || '') || [])[1]?.toLowerCase()
@@ -54,7 +69,9 @@ export function isConsentFile(file) {
 // نص الإيصال الذي يحفظه الفريق في واتساب (بلا أي رابط خاص).
 export function receiptText(team, lang = 'ar') {
   const members = team.members.map(member => member.name).join(lang === 'ar' ? '، ' : ', ')
-  const video = team.video ? `${team.video.title} (${team.video.fileName})` : ''
+  const video = !team.video ? '' : team.video.kind === 'link'
+    ? `${team.video.title} (${lang === 'ar' ? 'رابط Google Drive' : 'Google Drive link'})`
+    : `${team.video.title} (${team.video.fileName})`
   return lang === 'ar'
     ? `إيصال تسليم معسكر تَبصَّر\nكود الفريق: ${team.code}\nالفريق: ${team.name}\nالمسار: ${team.trackLabel}\nالأعضاء: ${members}\nالفيديو: ${video}`
     : `Tabsur Camp submission receipt\nTeam code: ${team.code}\nTeam: ${team.name}\nTrack: ${team.trackLabel}\nMembers: ${members}\nVideo: ${video}`

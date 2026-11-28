@@ -6,7 +6,7 @@ import { supabaseRepo, RegisterTeamError } from './repo.js'
 import { createStorage, storageConfig, StorageError, TUS_CHUNK_SIZE, SIGNED_UPLOAD_TTL_MS } from './storage.js'
 import {
   TRACKS, TRACK_LABELS, MAX_MEMBERS, TEAM_CODE_PATTERN, REVIEW_STATUSES, CONSENT_FORM_VERSION, CONSENT_MAX_BYTES,
-  parseMobile, nameKey, teamNameKey, cleanText, videoExtension, isVideoFile, driveFileName, consentExtension, consentMime, normalizeNationalId, consentFileName,
+  parseMobile, nameKey, teamNameKey, cleanText, videoExtension, isVideoFile, driveFileName, consentExtension, consentMime, normalizeNationalId, consentFileName, normalizeDriveLink, driveLinkName,
 } from './keys.js'
 
 export const CHUNK_SIZE = TUS_CHUNK_SIZE
@@ -147,6 +147,9 @@ function consentSummary(members, consents) {
   return { ready: consents.ready, required: members.length, done, complete: !consents.ready || done === members.length }
 }
 
+// التسليم برابط Google Drive: الرابط في video_web_link، ومعرّف الفيديو «link:…» ليس مسارًا في التخزين فلا يُحذف منه شيء.
+const isLinkVideo = team => Boolean(team?.video_web_link)
+
 async function teamCard(repo, team) {
   const members = await repo.listMembers(team.id)
   const consents = await loadConsents(repo, team.id)
@@ -161,7 +164,7 @@ async function teamCard(repo, team) {
     }),
     consents: consentSummary(members, consents),
     video: team.video_file_id
-      ? { title: team.video_title, fileName: team.video_name, size: Number(team.video_size), uploadedAt: team.video_uploaded_at }
+      ? { title: team.video_title, fileName: team.video_name, size: Number(team.video_size) || 0, uploadedAt: team.video_uploaded_at, kind: isLinkVideo(team) ? 'link' : 'file' }
       : null,
     pending: team.pending_upload
       ? { fileName: team.pending_upload.fileName, size: team.pending_upload.size, startedAt: team.pending_upload.startedAt }
@@ -275,6 +278,17 @@ async function consentTarget(repo, body) {
   return { team, requester, member, position: members.indexOf(member) + 1 }
 }
 
+// شرط الفيديو (ملفًا أو رابطًا): إقرار موقّع لكل عضو، إن كان جدول الإقرارات مفعّلًا
+async function requireConsents(repo, team) {
+  const members = await repo.listMembers(team.id)
+  const consents = await loadConsents(repo, team.id)
+  if (consents.ready) {
+    const missing = members.filter(member => !consents.rows.some(row => row.member_id === member.id)).map(member => member.full_name)
+    if (missing.length) throw new HttpError(409, 'CONSENTS_MISSING', { missing })
+  }
+  return consents
+}
+
 function uploadInfo(pending, team, storage) {
   return {
     // عنوان الرفع إعداد حالي للسيرفر لا حالة للجلسة: لو تغيّر لا تتعطل جلسة معلّقة بعنوان قديم.
@@ -345,7 +359,7 @@ function adminTeamView(team, consents) {
     })),
     consents: consentSummary(team.members, { ready: consents.ready, rows }),
     video: team.video_file_id
-      ? { path: team.video_file_id, name: team.video_name, title: team.video_title, size: Number(team.video_size), mimeType: team.video_mime, uploadedAt: team.video_uploaded_at, consentVersion: team.consent_version, consentAt: team.consent_at }
+      ? { path: team.video_file_id, name: team.video_name, title: team.video_title, size: Number(team.video_size) || 0, mimeType: team.video_mime, uploadedAt: team.video_uploaded_at, consentVersion: team.consent_version, consentAt: team.consent_at, link: team.video_web_link || null }
       : null,
     pending: team.pending_upload ? { fileName: team.pending_upload.fileName, size: team.pending_upload.size, startedAt: team.pending_upload.startedAt } : null,
     review: reviewView(team),
@@ -432,12 +446,7 @@ const ACTIONS = {
     if (teamInput.mode !== 'existing') throw new HttpError(400, 'INVALID_REQUEST')
     let team = await findTeam(repo, { code: teamInput.code })
     await assertMember(repo, team, teamInput.mobile, teamInput.country)
-    const members = await repo.listMembers(team.id)
-    const consents = await loadConsents(repo, team.id)
-    if (consents.ready) {
-      const missing = members.filter(member => !consents.rows.some(row => row.member_id === member.id)).map(member => member.full_name)
-      if (missing.length) throw new HttpError(409, 'CONSENTS_MISSING', { missing })
-    }
+    const consents = await requireConsents(repo, team)
 
     const pending = team.pending_upload
     if (pending && pending.fileName === video.fileName && pending.size === video.size && pending.token && Date.parse(pending.startedAt) > nowMs - SESSION_REUSE_MS) {
@@ -470,14 +479,15 @@ const ACTIONS = {
     const state = await verifyUploaded(storage, pending)
     if (!state.complete) throw new HttpError(409, state.found ? 'UPLOAD_SIZE_MISMATCH' : 'UPLOAD_INCOMPLETE', { expected: pending.size, actual: state.size ?? 0 })
 
-    const previous = team.video_file_id && team.video_file_id !== pending.objectPath ? team.video_file_id : null
+    const replaced = team.video_file_id && team.video_file_id !== pending.objectPath ? team.video_file_id : null
+    const previous = replaced && !isLinkVideo(team) ? replaced : null
     const updated = await repo.updateTeam(team.id, {
       video_file_id: pending.objectPath, video_name: pending.displayName, video_title: pending.title, video_size: pending.size, video_mime: pending.mimeType,
       video_md5: null, video_web_link: null, video_uploaded_at: iso(nowMs),
       consent_version: pending.consent?.version || CONSENT_FORM_VERSION, consent_lang: null, consent_at: iso(nowMs),
       pending_upload: null,
     })
-    await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'upload_completed', file_id: pending.objectPath, file_name: pending.displayName, file_size: pending.size, detail: { uploadId: pending.uploadId, replaced: previous } })
+    await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'upload_completed', file_id: pending.objectPath, file_name: pending.displayName, file_size: pending.size, detail: { uploadId: pending.uploadId, replaced } })
     if (previous) {
       try {
         await storage.remove([previous])
@@ -487,6 +497,40 @@ const ACTIONS = {
       }
     }
     return { team: await teamCard(repo, updated) }
+  },
+
+  // تسليم الفيديو برابط Google Drive بدل رفع الملف. الشروط نفسها: باب مفتوح، عضو في الفريق، وإقرارات مكتملة.
+  // يحل الرابط محل أي فيديو سابق (ملفًا كان أو رابطًا)، ولا يحتاج التخزين إلا لحذف الملف السابق.
+  async submit_link({ repo, body, storage, nowMs }) {
+    const settings = await loadSettings(repo)
+    assertOpen(settings, nowMs)
+    const title = cleanText(body.title, 80)
+    if (title.length < 2) throw new HttpError(400, 'INVALID_TITLE')
+    const link = normalizeDriveLink(body.link)
+    if (!link) throw new HttpError(400, 'INVALID_LINK')
+    const team = await findTeam(repo, { code: body.code })
+    const member = await assertMember(repo, team, body.mobile, body.country)
+    await requireConsents(repo, team)
+
+    const linkId = `link:${nowMs.toString(36)}`
+    const name = driveLinkName(team.code, team.name, title)
+    const stale = [isLinkVideo(team) ? null : team.video_file_id, team.pending_upload?.objectPath].filter(Boolean)
+    const updated = await repo.updateTeam(team.id, {
+      video_file_id: linkId, video_name: name, video_title: title, video_size: null, video_mime: null,
+      video_md5: null, video_web_link: link, video_uploaded_at: iso(nowMs),
+      consent_version: CONSENT_FORM_VERSION, consent_lang: null, consent_at: iso(nowMs),
+      pending_upload: null,
+    })
+    await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'link_submitted', file_id: linkId, file_name: name, detail: { link, by: member.full_name, replaced: team.video_file_id || null } })
+    if (stale.length && storage) {
+      try {
+        await storage.remove(stale)
+        await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'previous_removed', file_id: stale[0] })
+      } catch (error) {
+        await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'previous_remove_failed', file_id: stale[0], detail: { code: error.code || 'ERROR' } })
+      }
+    }
+    return { team: await teamCard(repo, updated), replaced: Boolean(team.video_file_id) }
   },
 
   async cancel({ repo, body }) {
@@ -510,7 +554,7 @@ const ACTIONS = {
     const extOf = path => (/\.([a-z0-9]{2,5})$/i.exec(String(path || '')) || [])[1]?.toLowerCase() || 'mp4'
     const patch = { name, name_key: teamNameKey(name) }
     // اسم ملف الفيديو المقروء (عند التنزيل) يحمل اسم الفريق، فيتبع الاسم الجديد
-    if (team.video_file_id) patch.video_name = driveFileName(team.code, name, team.video_title, extOf(team.video_file_id))
+    if (team.video_file_id) patch.video_name = isLinkVideo(team) ? driveLinkName(team.code, name, team.video_title) : driveFileName(team.code, name, team.video_title, extOf(team.video_file_id))
     if (team.pending_upload) patch.pending_upload = { ...team.pending_upload, displayName: driveFileName(team.code, name, team.pending_upload.title, extOf(team.pending_upload.objectPath)) }
     let updated
     try {
@@ -530,11 +574,12 @@ const ACTIONS = {
     const member = await assertMember(repo, team, body.mobile, body.country)
     if (!member.is_leader) throw new HttpError(403, 'LEADER_ONLY')
     if (!team.video_file_id) return { team: await teamCard(repo, team) }
-    if (!storage) throw new HttpError(503, 'STORAGE_NOT_CONFIGURED')
+    const linked = isLinkVideo(team)
+    if (!linked && !storage) throw new HttpError(503, 'STORAGE_NOT_CONFIGURED')
     let removed = false
-    try { removed = await storage.remove([team.video_file_id]) } catch { removed = false }
+    if (!linked) { try { removed = await storage.remove([team.video_file_id]) } catch { removed = false } }
     const updated = await repo.updateTeam(team.id, { video_file_id: null, video_name: null, video_title: null, video_size: null, video_mime: null, video_md5: null, video_web_link: null, video_uploaded_at: null })
-    await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'video_removed', file_id: team.video_file_id, file_name: team.video_name, detail: { removed } })
+    await repo.logUpload({ team_id: team.id, team_code: team.code, action: 'video_removed', file_id: team.video_file_id, file_name: team.video_name, detail: { removed, ...(linked ? { link: team.video_web_link } : {}) } })
     return { team: await teamCard(repo, updated) }
   },
 
@@ -602,6 +647,7 @@ const ACTIONS = {
     const team = await repo.getTeamById(cleanText(body.teamId, 64))
     if (!team) throw new HttpError(404, 'TEAM_NOT_FOUND')
     if (!team.video_file_id) throw new HttpError(404, 'VIDEO_NOT_FOUND')
+    if (isLinkVideo(team)) return { url: team.video_web_link, downloadUrl: null, link: true, expiresIn: null }
     if (!storage) throw new HttpError(503, 'STORAGE_NOT_CONFIGURED')
     const url = await storage.signedViewUrl(team.video_file_id, VIEW_URL_SECONDS)
     const downloadUrl = await storage.signedViewUrl(team.video_file_id, VIEW_URL_SECONDS, team.video_name || 'video.mp4')
@@ -633,7 +679,7 @@ const ACTIONS = {
     const team = await repo.getTeamById(cleanText(body.teamId, 64))
     if (!team) throw new HttpError(404, 'TEAM_NOT_FOUND')
     const consents = await loadConsents(repo, team.id)
-    const paths = [team.video_file_id, ...consents.rows.map(row => row.file_id)].filter(Boolean)
+    const paths = [isLinkVideo(team) ? null : team.video_file_id, ...consents.rows.map(row => row.file_id)].filter(Boolean)
     if (paths.length && storage) {
       try { await storage.remove(paths) } catch { /* نسجّل ونكمل */ }
     }

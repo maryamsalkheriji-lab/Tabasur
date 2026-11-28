@@ -61,15 +61,15 @@ function exportConsentsCSV(rows) {
 }
 
 function exportTeamsCSV(teams, label) {
-  const headers = ['#', 'الكود', 'الفريق', 'المسار', 'النوع', 'الأعضاء', 'أرقام الجوال', 'الإقرارات', 'عنوان الفيديو', 'اسم الملف', 'الحجم', 'وقت الرفع', 'القرار', 'وقت القرار', 'مسار الملف في التخزين', 'تاريخ التسجيل']
+  const headers = ['#', 'الكود', 'الفريق', 'المسار', 'النوع', 'الأعضاء', 'أرقام الجوال', 'الإقرارات', 'عنوان الفيديو', 'اسم الملف', 'الحجم', 'وقت الرفع', 'القرار', 'وقت القرار', 'مسار الملف في التخزين أو رابط Drive', 'تاريخ التسجيل']
   const lines = [headers.join(','), ...teams.map((team, index) => [
     index + 1, csvCell(team.code), csvCell(team.name), csvCell(TRACK_TITLES[team.track] || team.trackLabel), csvCell(TYPE_LABELS[team.type] || team.type),
     csvCell(team.members.map(member => `${member.name}${member.leader ? ' (قائد)' : ''}${member.inPerson ? ' [حضوري]' : ''}`).join(' | ')),
     csvCell(team.members.map(member => member.mobile).join(' | ')),
     csvCell(`${consentsOf(team).done} من ${consentsOf(team).required}`),
-    csvCell(team.video?.title || ''), csvCell(team.video?.name || ''), csvCell(team.video ? formatBytes(team.video.size, 'ar') : ''),
+    csvCell(team.video?.title || ''), csvCell(team.video?.name || ''), csvCell(!team.video ? '' : team.video.link ? 'رابط Google Drive' : formatBytes(team.video.size, 'ar')),
     csvCell(team.video ? fmt(team.video.uploadedAt) : ''), csvCell(reviewText(team)), csvCell(reviewOf(team).at ? fmt(reviewOf(team).at) : ''),
-    csvCell(team.video?.path || ''), csvCell(fmt(team.createdAt)),
+    csvCell(team.video?.link || team.video?.path || ''), csvCell(fmt(team.createdAt)),
   ].join(','))]
   downloadBlob(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }), `tabasur-${label}-${new Date().toISOString().slice(0, 10)}.csv`)
 }
@@ -236,11 +236,11 @@ export default function SubmissionsTab({ token, onLoaded, view = 'all' }) {
       {team.video ? (
         <div className={styles.videoBox}>
           <strong>{team.video.title}</strong>
-          <span className={styles.videoMeta}>{formatBytes(team.video.size, 'ar')} · رُفع {fmt(team.video.uploadedAt)}</span>
+          <span className={styles.videoMeta}>{team.video.link ? `رابط Google Drive · سُلّم ${fmt(team.video.uploadedAt)}` : `${formatBytes(team.video.size, 'ar')} · رُفع ${fmt(team.video.uploadedAt)}`}</span>
           {consentsReady && consentsOf(team).done < consentsOf(team).required && <span className={styles.staleNote}>الإقرارات ناقصة ({consentsOf(team).done} من {consentsOf(team).required})؛ راجعي تبويب «الإقرارات».</span>}
           <div className={styles.decideRow}>
-            <button type="button" className={styles.detailBtn} onClick={() => openVideo(team)} disabled={busy === `video-${team.id}`}>مشاهدة</button>
-            <button type="button" className={styles.detailBtn} onClick={() => openVideo(team, true)} disabled={busy === `video-${team.id}`}>تنزيل</button>
+            <button type="button" className={styles.detailBtn} onClick={() => openVideo(team)} disabled={busy === `video-${team.id}`}>{team.video.link ? 'فتح رابط Drive' : 'مشاهدة'}</button>
+            {!team.video.link && <button type="button" className={styles.detailBtn} onClick={() => openVideo(team, true)} disabled={busy === `video-${team.id}`}>تنزيل</button>}
           </div>
           {decision}
         </div>
