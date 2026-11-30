@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Spinner, ErrorBox, EmptyState, Modal, Field, StageBadge, Badge, ConfirmDialog, HelpBox, Icon, Alert } from '../components/ui'
-import { STAGE_OPTIONS, STAGES, TRACKS, jdError, DECK_TYPES, MAX_DECK_BYTES, deckName, fmtDateTime, projectMeta, isTabsurEvent, TABSUR_TRACK_LABELS } from '../lib'
+import { STAGE_OPTIONS, STAGES, TRACKS, jdError, DECK_TYPES, MAX_DECK_BYTES, deckName, fmtDateTime, projectMeta, isTabsurEvent, categoriesOf, CATEGORY_LABELS, memberNames } from '../lib'
 import { toSafeHttpUrl } from '../../lib/security'
 import { callSubmissions } from '../../lib/submissions'
 
@@ -23,9 +23,18 @@ export default function Projects({ supabase, event, toast }) {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     const { data, error: err } = await supabase.from('jd_projects').select('*').eq('event_id', event.id).order('sort_order', { ascending: true })
-    if (err) setError(jdError(err)); else setRows(data || [])
+    if (err) { setError(jdError(err)); setLoading(false); return }
+    // أسماء أعضاء فرق تَبصَّر (للأدمن والمحكّم فقط). إن لم تكن الدالة موجودة بعد تظهر الأعمال بلا أسماء
+    let members = {}
+    if (isTabsurEvent(event)) {
+      try {
+        const { data: list, error: memberErr } = await supabase.rpc('jd_project_members', { p_event_id: event.id })
+        if (!memberErr) members = Object.fromEntries((list || []).map(row => [row.project_id, Array.isArray(row.members) ? row.members : []]))
+      } catch { /* تبقى بلا أسماء */ }
+    }
+    setRows((data || []).map(r => (members[r.id] ? { ...r, members: members[r.id] } : r)))
     setLoading(false)
-  }, [supabase, event.id])
+  }, [supabase, event.id, event.tabsur_track])
   useEffect(() => { load() }, [load])
 
   const patch = (id, p) => setRows(list => list.map(r => (r.id === id ? { ...r, ...p } : r)))
@@ -156,8 +165,9 @@ export default function Projects({ supabase, event, toast }) {
     <div className="jd-stack" style={{ gap: 16 }}>
       {tabsur ? (
         <HelpBox title="أعمال المتأهلين">
-          أعمال هذه الفعالية هي أفلام الفرق المتأهلة في {TABSUR_TRACK_LABELS[event.tabsur_track] || 'معسكر تَبصَّر'}، وتأتي من قرارات «يتأهل» في لوحة تَبصَّر (تبويب «المتأهلون»). بعد أي تغيير في تلك القرارات اضغط «تحديث من المتأهلين».
-          الفريق الذي يُلغى تأهّله يُخفى عن المحكّمين ولا يدخل الترتيب، ولا تُحذف تقييماته. الفريق الذي فيه عضو حضوري واحد أو أكثر يتنافس في المسار الحضوري. المحكّم يشاهد الفيديو من صفحته مباشرة ثم يقيّم.
+          أعمال هذه الفعالية هي أفلام الفرق المتأهلة في معسكر تَبصَّر، وتأتي من قرارات «يتأهل» في لوحة تَبصَّر (تبويب «المتأهلون»). بعد أي تغيير في تلك القرارات اضغط «تحديث من المتأهلين».
+          الأعمال مقسومة إلى مسارين، ولكل مسار ترتيبه وفائزوه: الفريق الذي فيه عضو حضوري واحد أو أكثر في المسار الحضوري، وغيره في المسار عن بُعد. المحكّم يدخل برمز واحد ويجد المسارين، ويشاهد الفيديو من صفحته ثم يقيّم.
+          الفريق الذي يُلغى تأهّله يُخفى عن المحكّمين ولا يدخل الترتيب، ولا تُحذف تقييماته.
         </HelpBox>
       ) : (
       <HelpBox title="المشاريع والتحليل">
@@ -176,7 +186,16 @@ export default function Projects({ supabase, event, toast }) {
           : <EmptyState icon="layers" title="لا توجد مشاريع" text="أضف مشاريع الفرق المشاركة ليقيّمها المحكّمون." action={<button type="button" className="jd-btn jd-btn-primary" onClick={() => open(null)}><Icon name="plus" size={16} />إضافة مشروع</button>} />
       ) : (
         <div className="jd-stack">
-          {rows.map((r, i) => r.team_id ? <WorkCard key={r.id} r={r} i={i} work={working[r.id]} onWatch={() => watchVideo(r)} /> : <ProjectCard key={r.id} r={r} i={i} work={working[r.id]} onEdit={() => open(r)} onDelete={() => setConfirmDel(r)} onUpload={(f) => uploadDeck(r, f)} onAnalyze={() => analyze(r)} onAdopt={() => adopt(r)} />)}
+          {categoriesOf(rows).length > 1 && categoriesOf(rows).map(category => {
+            const list = rows.filter(r => r.category === category)
+            return (
+              <div key={category} className="jd-stack" id={`jd-works-${category}`}>
+                <div className="jd-cat-head"><h3>{CATEGORY_LABELS[category]}</h3><span>عدد الأعمال: {list.length} · المؤهل منها {list.filter(r => r.eligible !== false).length}</span></div>
+                {list.map((r, i) => <WorkCard key={r.id} r={r} i={i} work={working[r.id]} onWatch={() => watchVideo(r)} />)}
+              </div>
+            )
+          })}
+          {(categoriesOf(rows).length > 1 ? rows.filter(r => !r.category) : rows).map((r, i) => r.team_id ? <WorkCard key={r.id} r={r} i={i} work={working[r.id]} onWatch={() => watchVideo(r)} /> : <ProjectCard key={r.id} r={r} i={i} work={working[r.id]} onEdit={() => open(r)} onDelete={() => setConfirmDel(r)} onUpload={(f) => uploadDeck(r, f)} onAnalyze={() => analyze(r)} onAdopt={() => adopt(r)} />)}
         </div>
       )}
 
@@ -215,6 +234,7 @@ function WorkCard({ r, i, work, onWatch }) {
         <h3>{r.team_name}</h3>
         {r.title && <p style={{ marginTop: 6, color: 'var(--jd-text-3)' }}>{r.title}</p>}
         <span className="jd-muted jd-small" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}><Icon name="users" size={14} />{projectMeta(r) || 'بدون مسار'}</span>
+        {memberNames(r) && <p className="jd-small" style={{ marginTop: 6, color: 'var(--jd-text-3)' }}>الأعضاء: {memberNames(r)}</p>}
       </div>
       <div className="jd-card-foot">
         <span className="jd-dim jd-small">{r.eligible === false ? 'مخفي عن المحكّمين ولا يدخل الترتيب' : 'يظهر للمحكّمين مع الفيديو'}</span>

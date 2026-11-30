@@ -31,18 +31,28 @@ export default function JudgeArea() {
     reloadingRef.current = true
     if (!silent) { setLoading(true); setError('') }
     try {
-      // team_id (ربط العمل بفريق تَبصَّر وفيديوه) يضيفه ملف tabsur-judging-2026-11-30.sql؛ قبل تشغيله نقرأ المشاريع بدونه فلا تتعطل أي فعالية
+      // team_id (فيديو الفريق) و category (مسار العمل) تضيفهما ملفات SQL الخاصة بتَبصَّر؛ قبل تشغيلها نقرأ المشاريع بدونهما فلا تتعطل أي فعالية
       const projectColumns = 'id,event_id,team_name,title,track,team_size,eligible,sort_order'
       const loadProjects = async () => {
         const query = columns => client.from('jd_projects').select(columns).eq('event_id', session.event_id).order('sort_order', { ascending: true })
-        const withTeam = await query(`${projectColumns},team_id`)
-        return withTeam.error && (withTeam.error.code === '42703' || /team_id/.test(withTeam.error.message || '')) ? query(projectColumns) : withTeam
+        const missing = result => result.error && (result.error.code === '42703' || /team_id|category/.test(result.error.message || ''))
+        let result = await query(`${projectColumns},team_id,category`)
+        if (missing(result)) result = await query(`${projectColumns},team_id`)
+        return missing(result) ? query(projectColumns) : result
       }
-      const [ev, cr, pr, sc] = await Promise.all([
+      // أسماء أعضاء الفرق (للمحكّم الساري فقط). غيابها لا يعطّل شيئًا: تظهر الأعمال بلا أسماء
+      const loadMembers = async () => {
+        try {
+          const { data: list, error: err } = await client.rpc('jd_project_members', { p_event_id: session.event_id })
+          return err ? {} : Object.fromEntries((list || []).map(row => [row.project_id, Array.isArray(row.members) ? row.members : []]))
+        } catch { return {} }
+      }
+      const [ev, cr, pr, sc, members] = await Promise.all([
         client.from('jd_events').select('*').eq('id', session.event_id).maybeSingle(),
         client.from('jd_criteria').select('id,event_id,name,description,sort_order').eq('event_id', session.event_id).order('sort_order', { ascending: true }),
         loadProjects(),
         client.from('jd_scores').select('*').eq('judge_id', session.judge.id),
+        loadMembers(),
       ])
       const firstErr = [ev, cr, pr, sc].find(r => r.error)?.error
       if (firstErr) {
@@ -50,7 +60,7 @@ export default function JudgeArea() {
         throw firstErr
       }
       if (!ev.data) throw new Error('الفعالية غير موجودة أو لا تملك صلاحية الوصول إليها.')
-      setData({ event: ev.data, criteria: cr.data || [], projects: (pr.data || []).filter(p => p.eligible !== false), scores: sc.data || [] })
+      setData({ event: ev.data, criteria: cr.data || [], projects: (pr.data || []).filter(p => p.eligible !== false).map(p => (members[p.id] ? { ...p, members: members[p.id] } : p)), scores: sc.data || [] })
     } catch (err) {
       if (!silent) setError(jdError(err))
     } finally {

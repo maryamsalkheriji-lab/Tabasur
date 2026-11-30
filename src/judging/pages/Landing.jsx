@@ -73,7 +73,7 @@ export default function Landing() {
                       <Link className="jd-btn jd-btn-primary jd-btn-sm" to={`/judge/${ev.slug}`}><Icon name="star" size={15} />دخول المحكّمين</Link>
                       {!getJudgeSession()?.token && ev.results_published && <Link className="jd-btn jd-btn-ghost jd-btn-sm" to={`/judge/${ev.slug}/results`}><Icon name="trophy" size={15} />النتائج</Link>}
                     </div>
-                    <span>{ev.winners_count || 3} مراكز</span>
+                    <span>{ev.winners_count || 3} مراكز{ev.tabsur_track === 'all' ? ' لكل مسار' : ''}</span>
                   </div>
                 </article>
               )

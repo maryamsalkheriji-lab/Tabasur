@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { gsap } from 'gsap'
 import confetti from 'canvas-confetti'
 import { getJudgeSession } from '../judgeClient'
 import { supabase, isSupabaseActive } from '../../lib/supabase'
 import { JudgeNav, Page, Spinner, ErrorBox, EmptyState, Badge, Icon } from '../components/ui'
-import { RANK_META, eventStatus, fmtScore, jdError, prefersReducedMotion, rankRows } from '../lib'
+import { RANK_META, eventStatus, fmtScore, jdError, prefersReducedMotion, rankRows, isTabsurEvent, categoriesOf, CATEGORY_LABELS } from '../lib'
 
 const A = '/assets/cubex/'
 /* ألوان الكونفيتي لكل مركز */
@@ -32,12 +32,15 @@ export default function Results() {
 }
 
 function LiveResults({ slug }) {
+  const [params, setParams] = useSearchParams()
   const [event, setEvent] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [rows, setRows] = useState(null)
   const [resultsError, setResultsError] = useState('')
   const published = Boolean(event?.results_published)
+  const eventId = event?.id || null
+  const tracked = isTabsurEvent(event)
 
   const loadEvent = useCallback(async () => {
     if (!isSupabaseActive) { setError('إعدادات Supabase غير مكتملة.'); setLoading(false); return }
@@ -53,8 +56,14 @@ function LiveResults({ slug }) {
     setResultsError('')
     const res = await supabase.rpc('jd_results', { p_slug: slug })
     if (res.error) { setResultsError(jdError(res.error)); setRows([]); return }
-    setRows(rankRows(res.data || []))
-  }, [slug])
+    // فعالية بمسارين (تَبصَّر): مسار كل عمل يُقرأ من المشاريع المنشورة، والترتيب يُحسب داخل المسار
+    let categoryOf = {}
+    if (eventId && tracked) {
+      const { data } = await supabase.from('jd_projects').select('id,category').eq('event_id', eventId)
+      categoryOf = Object.fromEntries((data || []).map(p => [p.id, p.category || null]))
+    }
+    setRows(rankRows((res.data || []).map(r => ({ ...r, category: categoryOf[r.project_id] || null }))))
+  }, [slug, eventId, tracked])
 
   useEffect(() => { loadEvent() }, [loadEvent])
 
@@ -101,11 +110,37 @@ function LiveResults({ slug }) {
     )
   }
 
-  return <Ceremony event={event} rows={rows} error={resultsError} onRetry={loadResults} />
+  // مساران: يختار العارض المسار أولًا، ثم يُكشف فائزوه الثلاثة؛ والمسار الآخر من زر «تغيير المسار»
+  const categories = categoriesOf(rows || [])
+  const track = params.get('track')
+  if (categories.length > 1 && !categories.includes(track)) {
+    return (
+      <Page nav={<JudgeNav />} mid>
+        <section className="jd-section" id="jd-results-tracks">
+          <p className="jd-kicker">FINAL RESULTS</p>
+          <h1 className="jd-h2" style={{ marginTop: 6 }}>{event.name}</h1>
+          <p className="jd-track-lead" style={{ marginTop: 8 }}>لكل مسار ترتيبه وفائزوه الثلاثة. اختر المسار لعرض نتائجه.</p>
+          <div className="jd-tracks">
+            {categories.map(category => (
+              <button key={category} type="button" className="jd-track" id={`jd-results-track-${category}`} onClick={() => setParams({ track: category })}>
+                <span className="jd-track-icon"><Icon name="trophy" size={26} /></span>
+                <b>{CATEGORY_LABELS[category]}</b>
+                <span className="jd-track-count">عدد الأعمال في الترتيب: {rows.filter(r => r.category === category).length}</span>
+                <span className="jd-track-go">عرض النتائج<Icon name="arrowLeft" size={16} /></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </Page>
+    )
+  }
+  const split = categories.length > 1
+  return <Ceremony key={split ? track : 'all'} event={event} rows={split ? rows.filter(r => r.category === track) : rows} error={resultsError} onRetry={loadResults}
+    trackLabel={split ? CATEGORY_LABELS[track] : ''} onChangeTrack={split ? () => setParams({}) : null} />
 }
 
 /* ═══════════ حفل الكشف: الثالث ← الثاني ← الأول ← منصة التتويج ═══════════ */
-function Ceremony({ event, rows, error, onRetry }) {
+function Ceremony({ event, rows, error, onRetry, trackLabel = '', onChangeTrack = null }) {
   const reduced = prefersReducedMotion()
   const [stage, setStage] = useState(() => stageFromStep(event.reveal_step) ?? 0)
   const [fs, setFs] = useState(false)
@@ -177,9 +212,10 @@ function Ceremony({ event, rows, error, onRetry }) {
         <div className="jd-stage-brand">
           <img src={A + 'cube-wire.png'} alt="" />
           <b>Cube<span>X</span></b>
-          <span className="jd-dim jd-small jd-stage-evname" style={{ marginInlineStart: 8 }}>{event.name}</span>
+          <span className="jd-dim jd-small jd-stage-evname" style={{ marginInlineStart: 8 }}>{event.name}{trackLabel ? ` · ${trackLabel}` : ''}</span>
         </div>
         <div className="jd-stage-tools">
+          {onChangeTrack && <button type="button" className="jd-btn jd-btn-ghost jd-btn-sm" id="jd-change-track" onClick={onChangeTrack}>تغيير المسار</button>}
           {stage > 0 && <button type="button" className="jd-btn jd-btn-ghost jd-btn-sm" onClick={() => go(0)}><Icon name="refresh" size={14} />إعادة</button>}
           {stage < FINAL && <button type="button" className="jd-btn jd-btn-ghost jd-btn-sm" onClick={() => go(FINAL)}>تخطّي إلى الترتيب</button>}
           <button type="button" className="jd-btn jd-btn-ghost jd-btn-sm" onClick={toggleFs}>{fs ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}</button>

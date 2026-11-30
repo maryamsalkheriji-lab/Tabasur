@@ -19,8 +19,8 @@
   --jd-text-2: #D8CCEC;
   --jd-text-3: #B3A6C7;
   --jd-muted: #9C8FB4;
-  --jd-dim: #7C6E92;
-  --jd-dimmer: #6B5F80;
+  --jd-dim: #9184AA;
+  --jd-dimmer: #8174A0;
   --jd-kicker: #8F7BB8;
   --jd-line: rgba(150,76,255,.16);
   --jd-line-2: rgba(150,76,255,.28);
@@ -56,7 +56,9 @@
   overflow-x: clip;
 }
 .jd ::selection { background: var(--jd-accent); color: #fff; }
-.jd a { color: inherit; text-decoration: none; }
+/* الروابط ترث لون محيطها، إلا الأزرار والروابط الملوّنة: كانت ترث لونًا خافتًا من البطاقة فيبهت نص الزر على خلفيته */
+.jd a { text-decoration: none; }
+.jd a:not(.jd-btn):not(.jd-link) { color: inherit; }
 .jd input, .jd textarea, .jd select, .jd button { font: inherit; }
 .jd h1, .jd h2, .jd h3, .jd h4, .jd-stage h1, .jd-stage h2, .jd-stage h3 { color: #fff; line-height: 1.3; letter-spacing: -.02em; font-weight: 800; margin: 0; }
 .jd p { margin: 0; }
@@ -126,7 +128,7 @@
 .jd-card-tag { font-family: var(--jd-mono); font-size: 11px; letter-spacing: .16em; color: var(--jd-dim); }
 .jd-card h3 { font-size: clamp(18px,1.7vw,22px); font-weight: 700; }
 .jd-card p { color: var(--jd-muted); font-size: 14.5px; line-height: 1.8; }
-.jd-card-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--jd-line); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--jd-dim); }
+.jd-card-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--jd-line); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--jd-muted); }
 .jd-panel { padding: clamp(18px,2.4vw,28px); border-radius: var(--jd-r-lg); background: var(--jd-surface); border: 1px solid var(--jd-line); }
 .jd-panel + .jd-panel { margin-top: 16px; }
 .jd-panel-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
@@ -697,3 +699,26 @@
 .jd-watch-criteria li { counter-increment: jdcrit; font-size: 13px; padding: 5px 12px; border-radius: 999px; background: var(--jd-surface-2); border: 1px solid var(--jd-line); color: var(--jd-muted); }
 .jd-watch-criteria li::before { content: counter(jdcrit) " · "; font-family: var(--jd-mono); color: var(--jd-accent-light); }
 .jd-rewatch { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; background: none; border: 0; cursor: pointer; font-family: inherit; }
+
+/* ── مربّعا المسارين في لوحة المحكّم (فعالية تَبصَّر): يختار المسار ثم يرى أعماله ── */
+.jd-track-lead { font-size: 15px; line-height: 1.9; color: var(--jd-text-3); margin-bottom: 14px; max-width: 62ch; }
+.jd-tracks { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jd-track { display: flex; flex-direction: column; align-items: stretch; gap: 12px; text-align: start; padding: clamp(18px,2.6vw,28px); border-radius: 22px; background: linear-gradient(140deg,#150C24 0%,#211040 62%,#35146A 100%); border: 1.5px solid rgba(150,76,255,.38); color: var(--jd-text); cursor: pointer; font-family: inherit; transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease; }
+.jd-track:hover, .jd-track:focus-visible { transform: translateY(-3px); border-color: var(--jd-accent-light); box-shadow: 0 22px 46px -26px rgba(150,76,255,.9); outline: none; }
+.jd-track.is-done { border-color: var(--jd-green-line); }
+.jd-track-icon { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: rgba(150,76,255,.22); color: #fff; }
+.jd-track.is-done .jd-track-icon { background: var(--jd-green-bg); color: var(--jd-green); }
+.jd-track b { font-size: clamp(20px,2.4vw,26px); font-weight: 800; color: #fff; line-height: 1.4; }
+.jd-track-count { font-size: 14.5px; color: var(--jd-text-3); }
+.jd-track-go { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 4px; padding: 10px 18px; border-radius: 999px; background: #fff; color: var(--jd-accent-dark); font-size: 14.5px; font-weight: 700; }
+.jd-track-bar { margin-bottom: 12px; }
+.jd-track-bar b { font-size: 15px; color: #fff; }
+.jd-pcard-body .jd-pcard-members, .jd-pcard-min .jd-pcard-body .jd-pcard-members { font-size: 13px; color: var(--jd-muted); line-height: 1.7; }
+.jd-project-head .jd-members { font-size: 13px; color: var(--jd-text-3); line-height: 1.8; }
+.jd-cat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-top: 6px; }
+.jd-cat-head h3 { font-size: 17px; font-weight: 800; color: #fff; }
+.jd-cat-head span { font-size: 13px; color: var(--jd-muted); }
+@media (max-width: 640px) {
+  .jd-tracks { grid-template-columns: 1fr; }
+  .jd-track-go { align-self: stretch; justify-content: center; }
+}

@@ -26,6 +26,8 @@ export default function JudgeLogin() {
     let active = true
     if (!isSupabaseActive) { setEventError('إعدادات Supabase غير مكتملة.'); return }
     supabase.from('jd_events').select('*').eq('slug', slug).maybeSingle().then(({ data, error: err }) => {
+      // رابطا المسارين القديمان يفتحان فعالية تَبصَّر الواحدة بعد الدمج (مع الإبقاء على ?code=)
+      if (!err && !data && /^tabsur-(inperson|online)$/.test(slug)) { navigate(`/judge/tabsur${window.location.search}`, { replace: true }); return }
       if (!active) return
       if (err) setEventError(jdError(err))
       else if (!data) setEventError('الفعالية غير موجودة — تأكد من الرابط.')

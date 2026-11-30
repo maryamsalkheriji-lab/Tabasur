@@ -16,7 +16,8 @@ export const TRACKS = ['الرياضة', 'السياحة', 'الزراعة']
 export function projectMeta(p) {
   const parts = []
   if (p?.track) parts.push(`المسار: ${p.track}`)
-  if (p?.team_size) parts.push(`${p.team_size} أعضاء`)
+  const n = Number(p?.team_size)
+  if (n > 0) parts.push(n === 1 ? 'عضو واحد' : n === 2 ? 'عضوان' : n <= 10 ? `${n} أعضاء` : `${n} عضوًا`)
   return parts.join(' · ')
 }
 export function isValidSlugReserved(slug) { return slug === 'admin' }
@@ -103,7 +104,19 @@ export const TABSUR_CRITERIA = [
 export const TABSUR_JUDGE_NOTE = 'لا يُحكم على طول العمل أو نوعه (فيلم، إعلان، قصة قصيرة، Reel)، بل على مدى نجاحه في تحقيق فكرته وإيصال رسالته.'
 
 /* فعالية تَبصَّر: أعمالها أفلام الفرق المتأهلة (tabsur_track = inperson | online | all) */
-export const TABSUR_TRACK_LABELS = { inperson: 'المسار الحضوري', online: 'المسار عن بُعد', all: 'كل المسارات' }
+export const TABSUR_TRACK_LABELS = { inperson: 'المسار الحضوري', online: 'المسار عن بُعد', all: 'المساران: الحضوري وعن بُعد' }
+/* مسار العمل التنافسي داخل الفعالية (jd_projects.category): لكل مسار ترتيبه وفائزوه وأعلى إعجاباته */
+export const CATEGORY_ORDER = ['inperson', 'online']
+export const CATEGORY_LABELS = { inperson: 'المسار الحضوري', online: 'المسار عن بُعد' }
+const categoryIndex = category => { const i = CATEGORY_ORDER.indexOf(category); return i === -1 ? CATEGORY_ORDER.length : i }
+/* المسارات الموجودة فعلًا بين عناصر (مشاريع أو صفوف نتائج)، بالترتيب المعتمد */
+export function categoriesOf(items) {
+  const present = new Set((items || []).map(item => item?.category).filter(Boolean))
+  return CATEGORY_ORDER.filter(category => present.has(category))
+}
+export function byCategory(a, b) { return categoryIndex(a?.category) - categoryIndex(b?.category) }
+/* أسماء أعضاء الفريق كما تعيدها jd_project_members (للمحكّم والأدمن فقط) */
+export function memberNames(project) { return Array.isArray(project?.members) ? project.members.filter(Boolean).join('، ') : '' }
 export function isTabsurEvent(event) { return Boolean(event?.tabsur_track) }
 export function criteriaSetFor(event) { return isTabsurEvent(event) ? TABSUR_CRITERIA : CAMP_CRITERIA }
 /* الألفاظ التي يراها المحكّم والأدمن: «الأعمال» في تَبصَّر و«المشاريع» في غيرها */
@@ -137,11 +150,15 @@ export function criterionGuide(criterion) {
 
 /* حسم التعادل (وثيقة المعايير): الاختبار وإثبات الفاعلية، ثم اكتمال المنتج — ترتيبٌ للعرض فقط، الدرجات من قاعدة البيانات */
 const TIE_BREAK = ['الاختبار وإثبات فاعلية المنتج', 'اكتمال المنتج وعمله فعليًا']
+/* الصفوف التي تحمل مسارًا (category) تُرتَّب داخل مسارها، فيبدأ كل مسار من المركز الأول؛ وبلا مسارات تبقى قائمة واحدة كما كانت */
 export function rankRows(rows) {
   const key = (r, name) => Number(r.per_criterion?.[name]) || 0
-  return (rows || []).slice()
-    .sort((a, b) => (Number(b.final_score) - Number(a.final_score)) || (key(b, TIE_BREAK[0]) - key(a, TIE_BREAK[0])) || (key(b, TIE_BREAK[1]) - key(a, TIE_BREAK[1])) || (Number(a.rank) - Number(b.rank)))
-    .map((r, i) => ({ ...r, rank: i + 1 }))
+  const judges = r => Object.values(r.per_criterion || {}).reduce((sum, value) => sum + (Number(value) || 0), 0)
+  const compare = (a, b) => (Number(b.final_score) - Number(a.final_score)) || (judges(b) - judges(a)) || (key(b, TIE_BREAK[0]) - key(a, TIE_BREAK[0])) || (key(b, TIE_BREAK[1]) - key(a, TIE_BREAK[1])) || (Number(a.rank) - Number(b.rank))
+  const groups = new Map()
+  for (const row of rows || []) { const group = row.category || ''; if (!groups.has(group)) groups.set(group, []); groups.get(group).push(row) }
+  return [...groups.keys()].sort((a, b) => categoryIndex(a) - categoryIndex(b))
+    .flatMap(group => groups.get(group).slice().sort(compare).map((r, i) => ({ ...r, rank: i + 1 })))
 }
 
 /* خطوات الريموت (reveal_step في قاعدة البيانات) — اختيارية: الخطوة 0 تترك التحكم لصفحة النتائج نفسها (الضغط على البطاقة) */

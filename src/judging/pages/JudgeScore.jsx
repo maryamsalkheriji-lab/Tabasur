@@ -4,7 +4,8 @@ import { gsap } from 'gsap'
 import { useJudge } from './JudgeArea'
 import { Alert, EmptyState, Icon, LevelPicker } from '../components/ui'
 import VideoPanel from '../components/VideoPanel'
-import { jdError, prefersReducedMotion, criterionGuide, projectMeta, eventWords, isTabsurEvent, TABSUR_JUDGE_NOTE } from '../lib'
+import { jdError, prefersReducedMotion, criterionGuide, projectMeta, eventWords, isTabsurEvent, TABSUR_JUDGE_NOTE, memberNames, storageSet } from '../lib'
+import { trackKey } from './JudgeDashboard'
 
 const RETURN_MS = 2600
 const NOTE_DEBOUNCE_MS = 900
@@ -27,6 +28,9 @@ function ScoreForm() {
   const words = eventWords(event)
   const hasVideo = Boolean(project?.team_id)
   const getToken = useCallback(async () => session?.token, [session])
+  const names = memberNames(project)
+  // العودة إلى القائمة تفتح مسار هذا العمل (في الفعاليات ذات المسارين)
+  useEffect(() => { if (project?.category) storageSet(trackKey(slug), project.category) }, [slug, project?.category])
 
   const mine = useMemo(() => {
     const map = {}
@@ -161,6 +165,7 @@ function ScoreForm() {
           <div className="jd-project-head">
             <b>{project.title || project.team_name}</b>
             <small>{[project.team_name, projectMeta(project)].filter(Boolean).join(' · ')}</small>
+            {names && <small className="jd-members">الأعضاء: {names}</small>}
           </div>
           <VideoPanel projectId={project.id} getToken={getToken} />
           <div className="jd-watch-note">
@@ -193,6 +198,7 @@ function ScoreForm() {
         <div className="jd-project-head">
           <b>{project.team_name}</b>
           <small>{hasVideo ? [project.title, projectMeta(project)].filter(Boolean).join(' · ') : projectMeta(project) || project.title}</small>
+          {names && <small className="jd-members">الأعضاء: {names}</small>}
           {hasVideo && <button type="button" className="jd-link jd-small jd-rewatch" id="jd-rewatch" onClick={rewatch} disabled={state === 'saving'}><Icon name="play" size={13} />مشاهدة الفيديو مرة أخرى</button>}
         </div>
         <div className="jd-step-dots" aria-hidden="true">

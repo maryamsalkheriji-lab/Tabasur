@@ -184,4 +184,67 @@ test('tabsur judging: qualified teams land in the right track event, judges watc
   await db.query('select public.jd_apply_standard_criteria($1, true)', [events['tabsur-inperson'].id])
   assert.deepEqual((await rows('select name from public.jd_criteria where event_id = $1 order by sort_order', [events['tabsur-inperson'].id])).map(c => c.name)[0], 'الفكرة والإبداع')
   await as(null)
+
+  // ═══════════ الدمج: فعالية واحدة بمسارين (tabsur-judging-one-event-2026-11-30.sql) ═══════════
+  // قبل الدمج: للحضوري محكّم وتقييمات أيضًا، حتى نتحقق أن شيئًا لا يضيع من الفعاليتين
+  const inpersonId = events['tabsur-inperson'].id
+  const inpersonCriteria = await rows('select id from public.jd_criteria where event_id = $1 order by sort_order', [inpersonId])
+  for (const [projectId, value] of [[inperson[0].id, 4], [inperson[1].id, 5]]) {
+    for (const c of inpersonCriteria) await db.query('insert into public.jd_scores (judge_id, project_id, criterion_id, score) values ($1, $2, $3, $4)', [other, projectId, c.id, value])
+  }
+  await db.query('update public.jd_events set results_published = false where id = $1', [onlineId])
+  const before = { scores: (await rows('select count(*)::int as n from public.jd_scores'))[0].n, judges: (await rows('select count(*)::int as n from public.jd_judges'))[0].n, votes: (await rows('select count(*)::int as n from public.jd_project_votes'))[0].n }
+
+  await db.exec(await sqlFile('../supabase/tabsur-judging-one-event-2026-11-30.sql'))
+  await db.exec(await sqlFile('../supabase/tabsur-judging-one-event-2026-11-30.sql')) // إعادة التشغيل آمنة
+  await assert.rejects(db.exec(await sqlFile('../supabase/tabsur-judging-2026-11-30.sql')), /شُغّل من قبل/, 'the first file refuses to run again after the merge')
+  await db.exec('rollback').catch(() => {})
+
+  const merged = Object.fromEntries((await rows('select * from public.jd_events')).map(event => [event.slug, event]))
+  assert.deepEqual(Object.keys(merged).sort(), ['hackathon', 'tabsur'])
+  const main = merged.tabsur
+  // الفعالية الحضورية نفسها صارت الجامعة: رموز محكّميها وجلساتهم تبقى صالحة، والتحكيم المفتوح يبقى مفتوحًا
+  assert.deepEqual([main.id, main.tabsur_track, Number(main.vote_weight), main.judging_open, main.name], [inpersonId, 'all', 20, true, 'معسكر تَبصَّر'])
+  const after = { scores: (await rows('select count(*)::int as n from public.jd_scores'))[0].n, judges: (await rows('select count(*)::int as n from public.jd_judges'))[0].n, votes: (await rows('select count(*)::int as n from public.jd_project_votes where project_id in (select id from public.jd_projects)'))[0].n }
+  assert.deepEqual(after, before, 'no score, judge or like count is lost by the merge')
+  assert.equal((await rows('select count(*)::int as n from public.jd_judges where event_id <> $1 and event_id <> $2', [main.id, standard]))[0].n, 0)
+  assert.equal((await rows('select count(*)::int as n from public.jd_scores s join public.jd_criteria c on c.id = s.criterion_id where c.event_id not in ($1, $2)', [main.id, standard]))[0].n, 0)
+  assert.equal((await rows('select count(*)::int as n from public.jd_criteria where event_id = $1', [main.id]))[0].n, 6)
+  const works = await rows('select team_name, category, eligible from public.jd_projects where event_id = $1 order by category, sort_order', [main.id])
+  assert.deepEqual(works.map(p => [p.team_name, p.category, p.eligible]), [
+    ['فريق الحضوري', 'inperson', true], ['فريق المختلط', 'inperson', true],
+    ['فريق عن بعد', 'online', true], ['فريق الرابط المعدّل', 'online', true], ['فريق لم يتأهل', 'online', false],
+  ])
+
+  // الترتيب والإعجابات لكل مسار على حدة: إعجابات الحضوري الكبيرة لا تغيّر نقاط عن بُعد
+  await as({ sub: ADMIN_ID, role: 'authenticated' })
+  await vote(inperson[0].id, 250); await vote(inperson[1].id, 1000)
+  // الحضوري: 80×0.8 + 250/1000×20 = 69 · المختلط: 100×0.8 + 20 = 100 — عن بُعد كما كان: 92.8 و 84 (الأعلى فيه 50)
+  assert.deepEqual(await results('tabsur'), {
+    'فريق المختلط': { final: 100, rank: 1, judges: 1, sum: 100 }, 'فريق الحضوري': { final: 69, rank: 2, judges: 1, sum: 80 },
+    'فريق الرابط المعدّل': { final: 92.8, rank: 1, judges: 2, sum: 91 }, 'فريق عن بعد': { final: 84, rank: 2, judges: 2, sum: 80 },
+  })
+  assert.deepEqual(await results('hackathon'), { 'فريق تقني': { final: 80, rank: 1, judges: 1, sum: 80 } }, 'an event without tracks is ranked as one list, as before')
+  // «تحديث من المتأهلين» يحفظ المسار، وفريق جديد متأهل يدخل مساره
+  assert.deepEqual((await rows('select * from public.jd_import_tabsur_qualified($1)', [main.id]))[0], { added: 0, enabled: 0, disabled: 0, total: 4 })
+  await as(null)
+  await call(handler, { action: 'admin_review', teamId: teams['فريق لم يتأهل'].id, status: 'qualified' }, admin)
+  await as({ sub: ADMIN_ID, role: 'authenticated' })
+  assert.deepEqual((await rows('select * from public.jd_import_tabsur_qualified($1)', [main.id]))[0], { added: 0, enabled: 1, disabled: 0, total: 5 })
+
+  // أسماء الأعضاء: للأدمن وللمحكّم الساري في الفعالية فقط
+  const membersAs = async claims => { await as(claims); const list = await rows('select p.team_name, m.members from public.jd_project_members($1) m join public.jd_projects p on p.id = m.project_id order by p.team_name', [main.id]); await as(null); return Object.fromEntries(list.map(r => [r.team_name, r.members])) }
+  const names = await membersAs({ sub: ADMIN_ID, role: 'authenticated' })
+  assert.deepEqual(names['فريق المختلط'], ['نورة سعد الجهني', 'عبدالله خالد العمري'])
+  assert.deepEqual(names['فريق الرابط المعدّل'], ['Hadeel Mohammed'])
+  assert.equal(Object.keys(names).length, 5)
+  assert.deepEqual(await membersAs({ judge_id: j1, event_id: main.id, role: 'authenticated' }), names, 'a valid judge of the event sees the same names')
+  for (const claims of [{ role: 'anon' }, { role: 'authenticated' }, { judge_id: j1, event_id: onlineId, role: 'authenticated' }, { judge_id: revoked, event_id: main.id, role: 'authenticated' }, { judge_id: hackJudge, event_id: standard, role: 'authenticated' }]) {
+    assert.deepEqual(await membersAs(claims), {}, JSON.stringify(claims))
+  }
+  // محكّم واحد يشاهد أعمال المسارين بعد الدمج (بتوكن جديد يحمل الفعالية الجامعة)
+  tokens.set('j1', { judge_id: j1, event_id: main.id, role: 'authenticated' })
+  assert.equal((await watch('j1', inperson[0].id)).body.kind, 'file')
+  assert.equal((await watch('j1', linkProject.id)).body.kind, 'link')
+  await as(null)
 })
