@@ -31,10 +31,17 @@ export default function JudgeArea() {
     reloadingRef.current = true
     if (!silent) { setLoading(true); setError('') }
     try {
+      // team_id (ربط العمل بفريق تَبصَّر وفيديوه) يضيفه ملف tabsur-judging-2026-11-30.sql؛ قبل تشغيله نقرأ المشاريع بدونه فلا تتعطل أي فعالية
+      const projectColumns = 'id,event_id,team_name,title,track,team_size,eligible,sort_order'
+      const loadProjects = async () => {
+        const query = columns => client.from('jd_projects').select(columns).eq('event_id', session.event_id).order('sort_order', { ascending: true })
+        const withTeam = await query(`${projectColumns},team_id`)
+        return withTeam.error && (withTeam.error.code === '42703' || /team_id/.test(withTeam.error.message || '')) ? query(projectColumns) : withTeam
+      }
       const [ev, cr, pr, sc] = await Promise.all([
         client.from('jd_events').select('*').eq('id', session.event_id).maybeSingle(),
         client.from('jd_criteria').select('id,event_id,name,description,sort_order').eq('event_id', session.event_id).order('sort_order', { ascending: true }),
-        client.from('jd_projects').select('id,event_id,team_name,title,track,team_size,eligible,sort_order').eq('event_id', session.event_id).order('sort_order', { ascending: true }),
+        loadProjects(),
         client.from('jd_scores').select('*').eq('judge_id', session.judge.id),
       ])
       const firstErr = [ev, cr, pr, sc].find(r => r.error)?.error

@@ -1,5 +1,5 @@
 import { csvCell } from '../lib/security.js'
-import { rankRows, STAGES } from './lib.js'
+import { rankRows, STAGES, voteWeightOf, scoreBreakdown } from './lib.js'
 
 // Fetch every page: Supabase caps each response, including large score exports.
 export async function fetchAllRows(query) {
@@ -26,13 +26,19 @@ export async function loadTeamReport(supabase, event) {
   return { rows, criteria }
 }
 
-export function teamReportCSV(rows, criteria) {
+// event اختياري: إن كان للفعالية نسبة تصويت جمهور تُضاف أعمدة درجة الحكّام وحصتهم ونقاط التصويت قبل الدرجة النهائية
+export function teamReportCSV(rows, criteria, event = null) {
   const number = value => value == null || !Number.isFinite(Number(value)) ? '' : Number(Number(value).toFixed(2))
+  const weight = voteWeightOf(event)
   const header = ['الترتيب', 'الفريق', 'المشروع', 'المرحلة', 'مؤهل', 'عدد المحكّمين',
-    ...criteria.map(c => `${c.name} (من ${c.weight})`), 'الدرجة النهائية (من 100)', 'حالة التقييم']
+    ...criteria.map(c => `${c.name} (من ${c.weight})`),
+    ...(weight > 0 ? ['درجة الحكّام (من 100)', `حصة الحكّام (من ${100 - weight})`, `نقاط التصويت (من ${weight})`] : []),
+    'الدرجة النهائية (من 100)', 'حالة التقييم']
   return [header, ...rows.map(r => [r.rank, r.team_name, r.title, STAGES[r.stage]?.label || r.stage,
     r.eligible === false ? 'لا' : 'نعم', r.judges_count,
-    ...criteria.map(c => number(r.per_criterion?.[c.name])), number(r.final_score),
+    ...criteria.map(c => number(r.per_criterion?.[c.name])),
+    ...(weight > 0 ? (b => [number(b.judges), number(b.judgesShare), number(b.votes)])(scoreBreakdown(r, event)) : []),
+    number(r.final_score),
     r.final_score == null ? (r.eligible === false ? 'غير مؤهل' : 'لا يوجد تقييم مكتمل') : 'تقييم مكتمل',
   ])].map(row => row.map(csvCell).join(','))
 }

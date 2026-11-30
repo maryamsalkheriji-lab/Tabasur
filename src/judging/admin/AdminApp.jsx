@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAdminSession, translateAuthError } from '../../lib/adminAuth'
 import { JudgeNav, Page, Spinner, Alert, Field, Badge, ErrorBox, Icon, useToast } from '../components/ui'
-import { eventStatus, jdError } from '../lib'
+import { eventStatus, jdError, voteWeightOf, isTabsurEvent } from '../lib'
 import Events from './Events'
 import Projects from './Projects'
 import Judges from './Judges'
@@ -11,12 +11,14 @@ import Control from './Control'
 import LiveResults from './LiveResults'
 import Remote from './Remote'
 import Attendance from './Attendance'
+import Votes from './Votes'
 
 const TABS = [
   { key: 'events',   label: 'الفعاليات', icon: 'flag' },
   { key: 'attendance', label: 'تأكيد الحضور', icon: 'check' },
   { key: 'projects', label: 'المشاريع', icon: 'layers' },
   { key: 'judges',   label: 'المحكّمون', icon: 'users' },
+  { key: 'votes',    label: 'تصويت الجمهور', icon: 'star' },
   { key: 'control',  label: 'التحكم', icon: 'settings' },
   { key: 'live',     label: 'النتائج الحية', icon: 'chart' },
   { key: 'remote',   label: 'جهاز الكشف', icon: 'monitor' },
@@ -160,6 +162,9 @@ function AdminPanel({ auth, nav }) {
   useEffect(() => { try { localStorage.setItem(TAB_KEY, tab) } catch { /* ignore */ } }, [tab])
 
   const event = useMemo(() => events.find(e => e.id === eventId) || null, [events, eventId])
+  // تبويب التصويت للفعاليات التي لها نسبة تصويت فقط، وتبويب المشاريع يسمّى «الأعمال» في فعاليات تَبصَّر
+  const tabs = useMemo(() => TABS.filter(t => t.key !== 'votes' || voteWeightOf(event) > 0).map(t => (t.key === 'projects' && isTabsurEvent(event) ? { ...t, label: 'الأعمال' } : t)), [event])
+  useEffect(() => { if (!loading && !tabs.some(t => t.key === tab)) setTab('events') }, [tabs, tab, loading])
 
   // متابعة تغيّرات الفعاليات مباشرة (الريموت من جهاز آخر مثلًا)
   useEffect(() => {
@@ -207,7 +212,7 @@ function AdminPanel({ auth, nav }) {
       )}
 
       <div className="jd-tabs" role="tablist">
-        {TABS.map(t => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className="jd-tab" onClick={() => setTab(t.key)}><Icon name={t.icon} size={15} />{t.label}</button>)}
+        {tabs.map(t => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className="jd-tab" onClick={() => setTab(t.key)}><Icon name={t.icon} size={15} />{t.label}</button>)}
       </div>
 
       <section style={{ padding: '18px 0 48px' }}>
@@ -220,6 +225,7 @@ function AdminPanel({ auth, nav }) {
             {tab !== 'events' && !event && <Alert kind="info">أنشئ فعالية أولًا من تبويب «الفعاليات».</Alert>}
             {tab === 'projects' && event && <Projects key={event.id} {...ctx} />}
             {tab === 'judges' && event && <Judges key={event.id} {...ctx} />}
+            {tab === 'votes' && event && voteWeightOf(event) > 0 && <Votes key={event.id} {...ctx} />}
             {tab === 'control' && event && <Control key={event.id} {...ctx} />}
             {tab === 'live' && event && <LiveResults key={event.id} {...ctx} />}
             {tab === 'remote' && event && <Remote key={event.id} {...ctx} />}

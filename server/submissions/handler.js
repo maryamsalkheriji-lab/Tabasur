@@ -1,7 +1,7 @@
 // /api/submissions: تسجيل الفرق ورفع فيديو واحد لكل فريق إلى حاوية Supabase Storage الخاصة بالمنظّمة.
 // المتصفح لا يرى الحاوية ولا ملفات غيره: السيرفر يصدر توكن رفع مؤقتًا لمسار واحد، ثم يتحقق من الملف بعد الاكتمال.
 import { randomBytes } from 'node:crypto'
-import { serviceClient, DbError } from './db.js'
+import { serviceClient, supabaseConfig, DbError } from './db.js'
 import { supabaseRepo, RegisterTeamError } from './repo.js'
 import { createStorage, storageConfig, StorageError, TUS_CHUNK_SIZE, SIGNED_UPLOAD_TTL_MS } from './storage.js'
 import {
@@ -17,6 +17,8 @@ const MAX_BODY_BYTES = 16384
 const RATE_LIMIT_PER_MINUTE = 90
 const VIEW_URL_SECONDS = 60 * 60
 const CONSENT_URL_BATCH = 200
+const JUDGE_VIDEO_SECONDS = 6 * 60 * 60 // رابط مشاهدة المحكّم: يكفي جلسة تحكيم كاملة دون أن ينقطع الفيديو
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export class HttpError extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra }
@@ -314,6 +316,27 @@ async function defaultVerifyAdmin(token) {
   const { data: row, error: adminError } = await sb.from('admin_users').select('user_id').eq('user_id', data.user.id).maybeSingle()
   if (adminError || !row) return null
   return { id: data.user.id, email: data.user.email || '' }
+}
+
+// فيديو مشروع في منصة التحكيم: نسأل قاعدة البيانات بتوكن الطالب نفسه (محكّم أو أدمن)، فالدالة jd_project_video
+// هي التي تقرر الصلاحية: محكّم سارٍ في فعاليته والتحكيم مفتوح، أو أدمن. لا نتحقق من التوكن هنا ولا نحتاج سرّ JWT.
+async function defaultResolveJudgeVideo(token, projectId) {
+  const config = supabaseConfig()
+  if (!config) throw new HttpError(503, 'DB_NOT_CONFIGURED')
+  let response
+  try {
+    response = await fetch(`${config.url}/rest/v1/rpc/jd_project_video`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: (process.env.VITE_SUPABASE_ANON_KEY || '').trim() || config.key, Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ p_project_id: projectId }),
+    })
+  } catch { throw new HttpError(503, 'DB_UNAVAILABLE') }
+  if (response.status === 401 || response.status === 403) throw new HttpError(401, 'UNAUTHORIZED')
+  if (response.status === 404) throw new HttpError(503, 'JUDGE_VIDEO_NOT_MIGRATED')
+  if (!response.ok) throw new HttpError(503, 'DB_UNAVAILABLE')
+  const data = await response.json().catch(() => null)
+  const row = Array.isArray(data) ? data[0] : data
+  return row && row.kind ? { kind: row.kind, path: row.path || null, link: row.link || null, fileName: row.file_name || null, mime: row.mime || null, title: row.title || null } : null
 }
 
 async function requireAdmin(ctx) {
@@ -654,6 +677,28 @@ const ACTIONS = {
     return { url, downloadUrl, expiresIn: VIEW_URL_SECONDS }
   },
 
+  // منصة التحكيم: رابط مشاهدة فيديو المشروع للمحكّم (أو للأدمن). الملف المرفوع يُوقَّع من الحاوية الخاصة، ورابط Drive يُعاد كما هو.
+  async judge_video({ body, req, storage, resolveJudgeVideo }) {
+    const token = String(req.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim()
+    if (!token || token.length > 4096) throw new HttpError(401, 'UNAUTHORIZED')
+    const projectId = cleanText(body.projectId, 64)
+    if (!UUID_PATTERN.test(projectId)) throw new HttpError(400, 'INVALID_REQUEST')
+    const video = await resolveJudgeVideo(token, projectId)
+    if (!video) throw new HttpError(404, 'VIDEO_NOT_FOUND')
+    if (video.kind === 'link') {
+      const url = normalizeDriveLink(video.link)
+      if (!url) throw new HttpError(404, 'VIDEO_NOT_FOUND')
+      return { kind: 'link', url, title: video.title || null }
+    }
+    if (!video.path) throw new HttpError(404, 'VIDEO_NOT_FOUND')
+    if (!storage) throw new HttpError(503, 'STORAGE_NOT_CONFIGURED')
+    return {
+      kind: 'file', title: video.title || null, mimeType: video.mime || 'video/mp4', expiresIn: JUDGE_VIDEO_SECONDS,
+      url: await storage.signedViewUrl(video.path, JUDGE_VIDEO_SECONDS),
+      downloadUrl: await storage.signedViewUrl(video.path, JUDGE_VIDEO_SECONDS, video.fileName || 'video.mp4'),
+    }
+  },
+
   // قرار المنظّمة على فيديو الفريق: qualified / rejected، أو pending للتراجع. لا يصل منه شيء إلى المشاركين.
   async admin_review({ repo, body, admin, nowMs }) {
     const status = String(body.status || '')
@@ -715,6 +760,7 @@ export function createHandler(deps = {}) {
   }
   const now = deps.now || Date.now
   const verifyAdmin = deps.verifyAdmin || defaultVerifyAdmin
+  const resolveJudgeVideo = deps.resolveJudgeVideo || defaultResolveJudgeVideo
 
   return async function handler(req, res) {
     if (req.method !== 'POST') {
@@ -733,7 +779,7 @@ export function createHandler(deps = {}) {
     const run = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null
     if (!run) return json(res, 400, { ok: false, code: 'UNKNOWN_ACTION' })
     try {
-      const ctx = { repo, storage: getStorage(), nowMs, req, body, verifyAdmin }
+      const ctx = { repo, storage: getStorage(), nowMs, req, body, verifyAdmin, resolveJudgeVideo }
       if (action.startsWith('admin_')) ctx.admin = await requireAdmin(ctx)
       const result = await run(ctx)
       return json(res, 200, { ok: true, ...result })

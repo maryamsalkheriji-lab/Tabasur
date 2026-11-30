@@ -680,3 +680,20 @@
 .jd-stage-top > * { pointer-events: auto; }
 .jd-pod-card .score { white-space: nowrap; }
 @media (max-width: 640px) { .jd-pod-card .score { font-size: 11px; } .jd-pod-card .score b { font-size: 1.6em; } }
+
+/* ── فيديو العمل للمحكّم (أعمال تَبصَّر): شاشة المشاهدة قبل المعايير ── */
+.jd-stepper-wide { max-width: 860px; }
+.jd-video-wrap { display: flex; flex-direction: column; gap: 10px; }
+.jd-video { width: 100%; aspect-ratio: 16 / 9; max-height: 72svh; border-radius: 18px; background: #000; border: 1px solid var(--jd-line); display: block; }
+.jd-video-box { min-height: 220px; display: grid; place-items: center; padding: 24px; border-radius: 18px; background: var(--jd-surface); border: 1px solid var(--jd-line); }
+.jd-video-msg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+.jd-video-msg p { max-width: 46ch; font-size: 15px; line-height: 1.9; color: var(--jd-text-3); }
+.jd-video-note { font-size: 13.5px; line-height: 1.8; color: var(--jd-gold, #f5c451); }
+.jd-video-links { gap: 18px; justify-content: center; flex-wrap: wrap; }
+.jd-watch-note { display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px; background: rgba(150,76,255,.07); border: 1px dashed var(--jd-line-2); }
+.jd-watch-note b { font-size: 12.5px; color: var(--jd-accent-pale); display: flex; align-items: center; gap: 6px; }
+.jd-watch-note p { font-size: 14px; line-height: 1.9; color: var(--jd-text-3); }
+.jd-watch-criteria { display: flex; flex-wrap: wrap; gap: 8px; counter-reset: jdcrit; list-style: none; padding: 0; margin: 0; }
+.jd-watch-criteria li { counter-increment: jdcrit; font-size: 13px; padding: 5px 12px; border-radius: 999px; background: var(--jd-surface-2); border: 1px solid var(--jd-line); color: var(--jd-muted); }
+.jd-watch-criteria li::before { content: counter(jdcrit) " · "; font-family: var(--jd-mono); color: var(--jd-accent-light); }
+.jd-rewatch { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; background: none; border: 0; cursor: pointer; font-family: inherit; }

@@ -81,11 +81,58 @@ export const CAMP_CRITERIA = [
 ].map((c, i) => ({ ...c, sort_order: i + 1 }))
 export const STANDARD_CRITERIA = CAMP_CRITERIA
 
+/* معايير تحكيم أفلام معسكر تَبصَّر — 100 درجة (وثيقة المنظّمة، 30 نوفمبر 2026): ستة معايير ومقياس واحد من خمس درجات لكل معيار.
+ * النصوص مطابقة للوثيقة ولدالة قاعدة البيانات jd_tabsur_criteria. الأوزان لا تُعرض للمحكّم. */
+export const TABSUR_SCORE_LABELS = { 1: 'ضعيف', 2: 'يحتاج تطوير', 3: 'جيد', 4: 'متميز', 5: 'استثنائي' }
+export const TABSUR_LEVELS = {
+  1: 'المعيار غير متحقق بشكل واضح.',
+  2: 'تحقق جزئي مع وجود نقاط ضعف.',
+  3: 'تحقق بشكل مقبول.',
+  4: 'تحقق بمستوى قوي واحترافي.',
+  5: 'معالجة مميزة ومبتكرة تتجاوز المتوقع.',
+}
+export const TABSUR_CRITERIA = [
+  { name: 'الفكرة والإبداع', weight: 20, description: 'أصالة الفكرة، الابتكار، والطرح المختلف' },
+  { name: 'السرد القصصي والرسالة', weight: 20, description: 'وضوح الحكاية، ترابط الأحداث، وقوة الرسالة' },
+  { name: 'ارتباط العمل بالمدينة المنورة', weight: 20, description: 'إبراز هوية المدينة، تفاصيلها، مقوماتها أو تحوّلاتها' },
+  { name: 'الجودة الفنية والإنتاجية', weight: 15, description: 'التصوير، المونتاج، الإخراج، الصوت، والتناسق البصري' },
+  { name: 'الأثر والتأثير', weight: 15, description: 'قدرة العمل على جذب المشاهد، إثارة المشاعر، وترك انطباع' },
+  { name: 'توظيف العناصر الإبداعية', weight: 10, description: 'الاستخدام الذكي للموسيقى، النصوص، المؤثرات، والتقنيات لخدمة القصة' },
+].map((c, i) => ({ ...c, questions: [], levels: TABSUR_LEVELS, labels: TABSUR_SCORE_LABELS, sort_order: i + 1 }))
+/* ملاحظة الوثيقة للمحكّم قبل المشاهدة */
+export const TABSUR_JUDGE_NOTE = 'لا يُحكم على طول العمل أو نوعه (فيلم، إعلان، قصة قصيرة، Reel)، بل على مدى نجاحه في تحقيق فكرته وإيصال رسالته.'
+
+/* فعالية تَبصَّر: أعمالها أفلام الفرق المتأهلة (tabsur_track = inperson | online | all) */
+export const TABSUR_TRACK_LABELS = { inperson: 'المسار الحضوري', online: 'المسار عن بُعد', all: 'كل المسارات' }
+export function isTabsurEvent(event) { return Boolean(event?.tabsur_track) }
+export function criteriaSetFor(event) { return isTabsurEvent(event) ? TABSUR_CRITERIA : CAMP_CRITERIA }
+/* الألفاظ التي يراها المحكّم والأدمن: «الأعمال» في تَبصَّر و«المشاريع» في غيرها */
+export function eventWords(event) {
+  return isTabsurEvent(event)
+    ? { items: 'الأعمال', item: 'العمل', anItem: 'عمل', all: 'جميع الأعمال' }
+    : { items: 'المشاريع', item: 'المشروع', anItem: 'مشروع', all: 'جميع المشاريع' }
+}
+
+/* تصويت الجمهور: نسبة من 100 تُضاف إلى حصة الحكّام. الحساب في قاعدة البيانات (jd_calculated_results)، وهذه للعرض فقط. */
+export function voteWeightOf(event) { const w = Number(event?.vote_weight); return Number.isFinite(w) && w > 0 ? w : 0 }
+export function votePoints(votes, maxVotes, weight) {
+  const v = Number(votes), m = Number(maxVotes), w = Number(weight)
+  return v > 0 && m > 0 && w > 0 ? (v / m) * w : 0
+}
+/* تفصيل صف من jd_results: مجموع الحكّام من 100، حصتهم بعد النسبة، ونقاط التصويت (النهائية − حصة الحكّام) */
+export function scoreBreakdown(row, event) {
+  if (row?.final_score == null) return { judges: null, judgesShare: null, votes: null }
+  const weight = voteWeightOf(event)
+  const judges = Object.values(row.per_criterion || {}).reduce((sum, value) => sum + (Number(value) || 0), 0)
+  const judgesShare = judges * (100 - weight) / 100
+  return { judges, judgesShare, votes: Math.max(0, Number(row.final_score) - judgesShare) }
+}
+
 /* الدليل الإرشادي لمعيار (بالاسم): أسئلة + وصف المستويات، وإلا الوصف العام */
 export function criterionGuide(criterion) {
   const name = String(criterion?.name || '').trim()
-  const known = CAMP_CRITERIA.find(c => c.name === name || c.name.replace(/[«»]/g, '').replace(/\s+/g, ' ') === name.replace(/[«»()]/g, '').replace(/\s+/g, ' '))
-  return { questions: known?.questions || [], levels: known?.levels || GENERIC_LEVELS, note: known?.note || '' }
+  const known = [...CAMP_CRITERIA, ...TABSUR_CRITERIA].find(c => c.name === name || c.name.replace(/[«»]/g, '').replace(/\s+/g, ' ') === name.replace(/[«»()]/g, '').replace(/\s+/g, ' '))
+  return { questions: known?.questions || [], levels: known?.levels || GENERIC_LEVELS, labels: known?.labels || SCORE_LABELS, note: known?.note || '' }
 }
 
 /* حسم التعادل (وثيقة المعايير): الاختبار وإثبات الفاعلية، ثم اكتمال المنتج — ترتيبٌ للعرض فقط، الدرجات من قاعدة البيانات */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Field, Modal, Badge, EmptyState, Icon, HelpBox, Spinner, ErrorBox, ConfirmDialog } from '../components/ui'
-import { eventStatus, isValidSlug, normalizeSlug, jdError, fmtDate, STANDARD_CRITERIA, judgeLoginLink } from '../lib'
+import { eventStatus, isValidSlug, normalizeSlug, jdError, fmtDate, criteriaSetFor, isTabsurEvent, voteWeightOf, TABSUR_TRACK_LABELS, judgeLoginLink } from '../lib'
 
 const EMPTY = { name: '', slug: '', description: '', winners_count: 3 }
 
@@ -59,7 +59,7 @@ export default function Events({ supabase, events, event, reloadEvents, setEvent
                 </div>
                 <h3>{ev.name}</h3>
                 {ev.description && <p>{ev.description}</p>}
-                <div className="jd-row jd-small jd-dim"><span>الفائزون: {ev.winners_count || 3}</span><span>· خطوة الكشف: {ev.reveal_step || 0}</span><span>· {fmtDate(ev.created_at)}</span></div>
+                <div className="jd-row jd-small jd-dim"><span>الفائزون: {ev.winners_count || 3}</span><span>· خطوة الكشف: {ev.reveal_step || 0}</span><span>· {fmtDate(ev.created_at)}</span>{isTabsurEvent(ev) && <span>· {TABSUR_TRACK_LABELS[ev.tabsur_track]}</span>}{voteWeightOf(ev) > 0 && <span>· تصويت الجمهور {voteWeightOf(ev)}%</span>}</div>
                 <div className="jd-card-foot">
                   <div className="jd-row">
                     <button type="button" className="jd-btn jd-btn-soft jd-btn-sm" onClick={() => open(ev)}><Icon name="edit" size={14} />تعديل</button>
@@ -113,14 +113,16 @@ function CriteriaPanel({ supabase, event, toast }) {
   const dirty = (r) => Boolean(drafts[r.id])
   const draft = (id, key, v) => setDrafts(d => ({ ...d, [id]: { ...(d[id] || {}), [key]: v } }))
   const total = Math.round(rows.reduce((a, r) => a + (Number(value(r, 'weight')) || 0), 0) * 100) / 100
-  const isStandard = rows.length === STANDARD_CRITERIA.length && rows.every((r, i) => r.name === STANDARD_CRITERIA[i].name && Number(r.weight) === STANDARD_CRITERIA[i].weight)
+  const set = criteriaSetFor(event)
+  const setName = isTabsurEvent(event) ? 'معايير تَبصَّر' : 'المعايير القياسية'
+  const isStandard = rows.length === set.length && rows.every((r, i) => r.name === set[i].name && Number(r.weight) === set[i].weight)
 
   async function importStandard() {
     setBusy('import')
     const { error: err } = await supabase.rpc('jd_apply_standard_criteria', { p_event_id: event.id, p_replace_scores: rows.length > 0 })
     setBusy(''); setConfirm(null)
     if (err) { toast.err(jdError(err)); return }
-    toast.ok('تم استيراد المعايير القياسية السبعة')
+    toast.ok(`تم استيراد ${setName}`)
     load()
   }
   async function saveRow(r) {
@@ -158,19 +160,19 @@ function CriteriaPanel({ supabase, event, toast }) {
       <div className="jd-panel-head">
         <div>
           <h2 className="jd-h3"><Icon name="list" size={18} />معايير التقييم — {event.name}</h2>
-          <p className="jd-sub">المحكّم يرى اسم المعيار وجملته ويقيّم بالنجوم من 1 إلى 5. الأوزان: 30، 15، 15، 15، 10، 10، 5 — الإجمالي 100% ولا تُعرض للمحكّمين.</p>
+          <p className="jd-sub">المحكّم يرى اسم المعيار وجملته ويقيّم من 1 إلى 5. الأوزان: {set.map(c => c.weight).join('، ')} — الإجمالي 100% ولا تُعرض للمحكّمين.{voteWeightOf(event) > 0 ? ` درجة الحكّام تمثّل ${100 - voteWeightOf(event)}% من النهائية، والباقي لتصويت الجمهور.` : ''}</p>
         </div>
         <div className="jd-row">
-          <button type="button" className="jd-btn jd-btn-soft" onClick={() => (rows.length ? setConfirm({ kind: 'import' }) : importStandard())} disabled={loading || !!error || Boolean(busy) || isStandard || event.judging_open || event.results_published}><Icon name="spark" size={15} />{isStandard ? 'المعايير القياسية مفعّلة' : 'استيراد المعايير القياسية'}</button>
+          <button type="button" className="jd-btn jd-btn-soft" onClick={() => (rows.length ? setConfirm({ kind: 'import' }) : importStandard())} disabled={loading || !!error || Boolean(busy) || isStandard || event.judging_open || event.results_published}><Icon name="spark" size={15} />{isStandard ? `${setName} مفعّلة` : `استيراد ${setName}`}</button>
           <button type="button" className="jd-btn jd-btn-ghost jd-btn-sm" onClick={addRow} disabled={Boolean(busy)}><Icon name="plus" size={14} />معيار</button>
         </div>
       </div>
       {(event.judging_open || event.results_published) && <p className="jd-muted jd-small">أغلق التحكيم وألغِ نشر النتائج من «التحكم» قبل استبدال المعايير.</p>}
       {loading ? <Spinner label="جارٍ تحميل المعايير…" plain /> : error ? <ErrorBox onRetry={load}>{error}</ErrorBox> : rows.length === 0 ? (
-        <EmptyState icon="list" title="لا توجد معايير بعد" text="استورد المعايير السبعة المطلوبة وأوزانها بإجمالي 100%." action={<button type="button" className="jd-btn jd-btn-primary" onClick={importStandard} disabled={Boolean(busy) || event.judging_open || event.results_published}><Icon name="spark" size={16} />استيراد المعايير القياسية</button>} />
+        <EmptyState icon="list" title="لا توجد معايير بعد" text={`استورد ${setName} وأوزانها بإجمالي 100%.`} action={<button type="button" className="jd-btn jd-btn-primary" onClick={importStandard} disabled={Boolean(busy) || event.judging_open || event.results_published}><Icon name="spark" size={16} />استيراد {setName}</button>} />
       ) : (
         <div className="jd-stack">
-          {total !== 100 && <div className="jd-alert jd-alert-warn">مجموع الأوزان {total} وليس 100 — الدرجة النهائية من 100 تعتمد عليه. استورد المعايير القياسية أو اضبط الأوزان.</div>}
+          {total !== 100 && <div className="jd-alert jd-alert-warn">مجموع الأوزان {total} وليس 100 — الدرجة النهائية من 100 تعتمد عليه. استورد {setName} أو اضبط الأوزان.</div>}
           {rows.map((r, i) => (
             <div key={r.id} className={`jd-crit-row ${dirty(r) ? 'is-dirty' : ''}`}>
               <span className="num">{i + 1}</span>
@@ -189,7 +191,7 @@ function CriteriaPanel({ supabase, event, toast }) {
           ))}
         </div>
       )}
-      <ConfirmDialog open={confirm?.kind === 'import'} title="استبدال المعايير الحالية؟" text={`سيتم حذف ${rows.length} معيارًا موجودًا (وأي تقييمات مرتبطة بها) واستيراد المعايير القياسية السبعة. تبقى المشاريع والمحكّمون كما هم. يجب إغلاق التحكيم وإلغاء نشر النتائج أولًا.`} confirmLabel="حذف واستيراد" danger busy={busy === 'import'} onConfirm={importStandard} onCancel={() => setConfirm(null)} />
+      <ConfirmDialog open={confirm?.kind === 'import'} title="استبدال المعايير الحالية؟" text={`سيتم حذف ${rows.length} معيارًا موجودًا (وأي تقييمات مرتبطة بها) واستيراد ${setName}. تبقى المشاريع والمحكّمون كما هم. يجب إغلاق التحكيم وإلغاء نشر النتائج أولًا.`} confirmLabel="حذف واستيراد" danger busy={busy === 'import'} onConfirm={importStandard} onCancel={() => setConfirm(null)} />
       <ConfirmDialog open={confirm?.kind === 'delete'} title="حذف المعيار؟" text="ستُحذف أيضًا أي نجوم سجّلها المحكّمون لهذا المعيار." confirmLabel="حذف" danger busy={Boolean(busy) && busy === confirm?.id} onConfirm={() => deleteRow(confirm.id)} onCancel={() => setConfirm(null)} />
     </div>
   )

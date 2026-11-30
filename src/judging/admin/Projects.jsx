@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Spinner, ErrorBox, EmptyState, Modal, Field, StageBadge, Badge, ConfirmDialog, HelpBox, Icon, Alert } from '../components/ui'
-import { STAGE_OPTIONS, STAGES, TRACKS, jdError, DECK_TYPES, MAX_DECK_BYTES, deckName, fmtDateTime, projectMeta } from '../lib'
+import { STAGE_OPTIONS, STAGES, TRACKS, jdError, DECK_TYPES, MAX_DECK_BYTES, deckName, fmtDateTime, projectMeta, isTabsurEvent, TABSUR_TRACK_LABELS } from '../lib'
 import { toSafeHttpUrl } from '../../lib/security'
+import { callSubmissions } from '../../lib/submissions'
 
 const EMPTY = { team_name: '', title: '', track: '', team_size: '', description: '', demo_url: '', stage: 'prototype', eligible: true, sort_order: '' }
 const BUCKET = 'jd-decks'
@@ -15,7 +16,9 @@ export default function Projects({ supabase, event, toast }) {
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDel, setConfirmDel] = useState(null)
-  const [working, setWorking] = useState({})   // project_id → 'upload' | 'analyze' | 'adopt'
+  const [working, setWorking] = useState({})   // project_id → 'upload' | 'analyze' | 'adopt' | 'video'
+  const [syncing, setSyncing] = useState(false)
+  const tabsur = isTabsurEvent(event)
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
@@ -62,6 +65,34 @@ export default function Projects({ supabase, event, toast }) {
     if (err) { toast.err(jdError(err)); return }
     setRows(list => list.filter(r => r.id !== id))
     toast.ok('حُذف المشروع')
+  }
+
+  /* فعاليات تَبصَّر: الأعمال هي أفلام الفرق المتأهلة؛ الزر يجعل القائمة مطابقة لقرارات التأهّل (لا يحذف شيئًا) */
+  async function syncQualified() {
+    setSyncing(true)
+    const { data, error: err } = await supabase.rpc('jd_import_tabsur_qualified', { p_event_id: event.id })
+    setSyncing(false)
+    if (err) { toast.err(jdError(err)); return }
+    const r = Array.isArray(data) ? data[0] : data
+    toast.ok(r ? `المتأهلون في التحكيم الآن: ${r.total} — أُضيف ${r.added}، أُعيد ${r.enabled}، استُبعد ${r.disabled}` : 'تم التحديث')
+    load()
+  }
+
+  /* مشاهدة فيديو العمل بجلسة الأدمن: رابط مؤقت للملف المرفوع، أو رابط Google Drive كما سلّمه الفريق */
+  async function watchVideo(project) {
+    setWork(project.id, 'video')
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.access_token) throw new Error('انتهت الجلسة — سجّل الدخول مجددًا')
+      const data = await callSubmissions('judge_video', { projectId: project.id }, { token: session.access_token })
+      const url = toSafeHttpUrl(data.url)
+      if (!url) throw new Error('لا يوجد فيديو لهذا العمل')
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (err) {
+      toast.err(err?.code === 'VIDEO_NOT_FOUND' ? 'لا يوجد فيديو لهذا العمل (ربما حذفه الفريق).' : err?.code === 'UNAUTHORIZED' ? 'انتهت الجلسة — سجّل الدخول مجددًا' : err?.code ? 'تعذّر فتح الفيديو — حاول بعد قليل.' : jdError(err))
+    } finally {
+      setWork(project.id, '')
+    }
   }
 
   /* رفع العرض (PDF/PPTX ≤ 20MB) إلى bucket خاص ثم حفظ المسار */
@@ -123,18 +154,29 @@ export default function Projects({ supabase, event, toast }) {
 
   return (
     <div className="jd-stack" style={{ gap: 16 }}>
+      {tabsur ? (
+        <HelpBox title="أعمال المتأهلين">
+          أعمال هذه الفعالية هي أفلام الفرق المتأهلة في {TABSUR_TRACK_LABELS[event.tabsur_track] || 'معسكر تَبصَّر'}، وتأتي من قرارات «يتأهل» في لوحة تَبصَّر (تبويب «المتأهلون»). بعد أي تغيير في تلك القرارات اضغط «تحديث من المتأهلين».
+          الفريق الذي يُلغى تأهّله يُخفى عن المحكّمين ولا يدخل الترتيب، ولا تُحذف تقييماته. الفريق الذي فيه عضو حضوري واحد أو أكثر يتنافس في المسار الحضوري. المحكّم يشاهد الفيديو من صفحته مباشرة ثم يقيّم.
+        </HelpBox>
+      ) : (
       <HelpBox title="المشاريع والتحليل">
         أضف مشروع كل فريق (الاسم والمسار وعدد الأعضاء هي ما يراه المحكّم). ارفع عرضه (PDF أو PPTX حتى 20MB) ثم اضغط «تحليل» ليخبرك الذكاء الاصطناعي بمرحلة المشروع وهل يملك منتجًا يعمل؛ «اعتماد المرحلة» ينسخ النتيجة إلى المرحلة والأهلية. التحليل مساعد لك فقط: لا يراه المحكّمون ولا يؤثر على الدرجات. المشاريع غير المؤهلة لا تظهر للمحكّمين ولا تدخل الترتيب.
       </HelpBox>
+      )}
       <div className="jd-row jd-row-between">
-        <p className="jd-muted jd-small">{rows.length} مشروع · المؤهل منها {rows.filter(r => r.eligible !== false).length}</p>
-        <button type="button" className="jd-btn jd-btn-primary" onClick={() => open(null)}><Icon name="plus" size={15} />مشروع</button>
+        <p className="jd-muted jd-small">{tabsur ? `عدد الأعمال: ${rows.length} · المؤهل منها ${rows.filter(r => r.eligible !== false).length}` : `${rows.length} مشروع · المؤهل منها ${rows.filter(r => r.eligible !== false).length}`}</p>
+        {tabsur
+          ? <button type="button" className="jd-btn jd-btn-primary" id="jd-sync-qualified" onClick={syncQualified} disabled={syncing}><Icon name="refresh" size={15} />{syncing ? 'جارٍ التحديث…' : 'تحديث من المتأهلين'}</button>
+          : <button type="button" className="jd-btn jd-btn-primary" onClick={() => open(null)}><Icon name="plus" size={15} />مشروع</button>}
       </div>
       {rows.length === 0 ? (
-        <EmptyState icon="layers" title="لا توجد مشاريع" text="أضف مشاريع الفرق المشاركة ليقيّمها المحكّمون." action={<button type="button" className="jd-btn jd-btn-primary" onClick={() => open(null)}><Icon name="plus" size={16} />إضافة مشروع</button>} />
+        tabsur
+          ? <EmptyState icon="layers" title="لا توجد أعمال متأهلة بعد" text="اتخذ قرار «يتأهل» على فيديوهات الفرق من لوحة تَبصَّر، ثم اضغط «تحديث من المتأهلين»." action={<button type="button" className="jd-btn jd-btn-primary" onClick={syncQualified} disabled={syncing}><Icon name="refresh" size={16} />تحديث من المتأهلين</button>} />
+          : <EmptyState icon="layers" title="لا توجد مشاريع" text="أضف مشاريع الفرق المشاركة ليقيّمها المحكّمون." action={<button type="button" className="jd-btn jd-btn-primary" onClick={() => open(null)}><Icon name="plus" size={16} />إضافة مشروع</button>} />
       ) : (
         <div className="jd-stack">
-          {rows.map((r, i) => <ProjectCard key={r.id} r={r} i={i} work={working[r.id]} onEdit={() => open(r)} onDelete={() => setConfirmDel(r)} onUpload={(f) => uploadDeck(r, f)} onAnalyze={() => analyze(r)} onAdopt={() => adopt(r)} />)}
+          {rows.map((r, i) => r.team_id ? <WorkCard key={r.id} r={r} i={i} work={working[r.id]} onWatch={() => watchVideo(r)} /> : <ProjectCard key={r.id} r={r} i={i} work={working[r.id]} onEdit={() => open(r)} onDelete={() => setConfirmDel(r)} onUpload={(f) => uploadDeck(r, f)} onAnalyze={() => analyze(r)} onAdopt={() => adopt(r)} />)}
         </div>
       )}
 
@@ -158,6 +200,27 @@ export default function Projects({ supabase, event, toast }) {
       </Modal>
       <ConfirmDialog open={Boolean(confirmDel)} title="حذف المشروع؟" text={`سيُحذف مشروع «${confirmDel?.title}» وكل تقييماته نهائيًا.`} confirmLabel="حذف" danger busy={busy} onConfirm={() => remove(confirmDel.id)} onCancel={() => setConfirmDel(null)} />
     </div>
+  )
+}
+
+/* عمل من أعمال تَبصَّر (مربوط بفريق متأهل): بياناته وأهليته تتبع لوحة تَبصَّر، فلا تعديل ولا حذف هنا */
+function WorkCard({ r, i, work, onWatch }) {
+  return (
+    <article className="jd-card" style={r.eligible === false ? { opacity: .75 } : undefined}>
+      <div className="jd-row jd-row-between">
+        {r.eligible === false ? <Badge cls="jd-badge-red" icon="x">أُلغي تأهّله</Badge> : <Badge cls="jd-badge-green" icon="check">متأهل</Badge>}
+        <span className="jd-card-tag">{String(i + 1).padStart(2, '0')}</span>
+      </div>
+      <div>
+        <h3>{r.team_name}</h3>
+        {r.title && <p style={{ marginTop: 6, color: 'var(--jd-text-3)' }}>{r.title}</p>}
+        <span className="jd-muted jd-small" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}><Icon name="users" size={14} />{projectMeta(r) || 'بدون مسار'}</span>
+      </div>
+      <div className="jd-card-foot">
+        <span className="jd-dim jd-small">{r.eligible === false ? 'مخفي عن المحكّمين ولا يدخل الترتيب' : 'يظهر للمحكّمين مع الفيديو'}</span>
+        <button type="button" className="jd-btn jd-btn-soft jd-btn-sm" onClick={onWatch} disabled={Boolean(work)}><Icon name="play" size={14} />{work === 'video' ? 'جارٍ الفتح…' : 'مشاهدة الفيديو'}</button>
+      </div>
+    </article>
   )
 }
 

@@ -290,13 +290,13 @@ export function Toggle({ checked, onChange, disabled, label }) {
 
 /* ─── اختيار المستوى 1–5: بطاقات موصوفة (نجوم + عنوان المستوى + وصفه) تُختار بلمسة واحدة ─── */
 const STAR_PATH = 'M12 2.8l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.6l-5.8 3.1 1.1-6.5L2.6 9.6l6.5-.9L12 2.8z'
-export function LevelPicker({ value, onChange, disabled, levels, label }) {
+export function LevelPicker({ value, onChange, disabled, levels, labels = SCORE_LABELS, label }) {
   return (
     <div className="jd-lvls" role="radiogroup" aria-label={label}>
       {SCORE_VALUES.map(v => (
         <button key={v} type="button" role="radio" aria-checked={value === v} className={`jd-lvl ${value === v ? 'is-on' : ''}`} onClick={() => onChange?.(v)} disabled={disabled}>
           <span className="jd-lvl-stars" aria-hidden="true">{SCORE_VALUES.map(i => <svg key={i} className={i <= v ? 'on' : ''} viewBox="0 0 24 24"><path d={STAR_PATH} /></svg>)}</span>
-          <span className="jd-lvl-txt"><b>{v} · {SCORE_LABELS[v]}</b><small>{levels?.[v]}</small></span>
+          <span className="jd-lvl-txt"><b>{v} · {labels[v]}</b><small>{levels?.[v]}</small></span>
           <span className="jd-lvl-check"><Icon name="check" size={14} /></span>
         </button>
       ))}

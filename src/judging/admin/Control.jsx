@@ -58,7 +58,7 @@ export default function Control({ supabase, event, patchEvent, toast }) {
     setExporting(true)
     try {
       const { rows, criteria } = await loadTeamReport(supabase, event)
-      downloadCSV(`team-results-${event.slug}.csv`, teamReportCSV(rows, criteria))
+      downloadCSV(`team-results-${event.slug}.csv`, teamReportCSV(rows, criteria, event))
       toast.ok(`صُدّرت درجات ${rows.length} فريقًا`)
     } catch (err) { toast.err(jdError(err)) }
     finally { setExporting(false) }
