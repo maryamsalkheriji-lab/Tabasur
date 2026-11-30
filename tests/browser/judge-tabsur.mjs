@@ -138,8 +138,10 @@ async function open(width, state, path) {
       if (![`Bearer ${judgeToken}`, `Bearer ${adminToken}`].includes(request.headers().authorization)) return fulfill({ ok: false, code: 'UNAUTHORIZED' }, 401)
       if (state.videoMode === 'missing') return fulfill({ ok: false, code: 'VIDEO_NOT_FOUND' }, 404)
       if (body.projectId === state.projects[1].id) return fulfill({ ok: true, kind: 'link', url: DRIVE_LINK, title: 'حكاية الطريق' })
+      // الوضع العادي: نسختا مشاهدة خفيفتان بجانب الأصل الكبير. «original»: لم تُنتَج النسخ بعد. «broken»: ملف لا يشغّله المتصفح.
       const file = state.videoMode === 'broken' ? '/__mock-video-broken.webm' : '/__mock-video.webm'
-      return fulfill({ ok: true, kind: 'file', url: `${base}${file}`, downloadUrl: `${base}${file}?download=1`, mimeType: 'video/webm', expiresIn: 21600, title: 'أسواق المدينة' })
+      const previews = state.videoMode === 'ok' ? { hd: { url: `${base}/__mock-video.webm?q=720`, size: 58 * 1048576, height: 720 }, light: { url: `${base}/__mock-video.webm?q=480`, size: 22 * 1048576, height: 480 } } : {}
+      return fulfill({ ok: true, kind: 'file', url: `${base}${file}?original`, downloadUrl: `${base}${file}?download=1`, mimeType: 'video/webm', expiresIn: 21600, title: 'أسواق المدينة', size: 889 * 1048576, previews })
     }
     if (url.pathname === '/__mock-video.webm') return route.fulfill({ status: 200, contentType: 'video/webm', headers: { 'accept-ranges': 'bytes' }, body: state.webm })
     if (url.pathname === '/__mock-video-broken.webm') return route.fulfill({ status: 200, contentType: 'video/webm', body: Buffer.from('this is not a video') })
@@ -203,9 +205,20 @@ try {
     assert.equal(await page.locator('.jd-question').count(), 0, 'criteria come after the video')
     const player = page.locator('video.jd-video')
     await player.waitFor()
-    assert.equal(await player.getAttribute('src'), `${base}/__mock-video.webm`)
+    // يبدأ بنسخة المشاهدة الخفيفة لا بالأصل الكبير، مع اختيار الجودة
+    assert.equal(await player.getAttribute('src'), `${base}/__mock-video.webm?q=720`)
+    assert.equal(await player.getAttribute('preload'), 'auto')
     await page.waitForFunction(() => document.querySelector('video.jd-video').readyState >= 1, null, { timeout: 15000 })
     assert.equal(await page.locator('.jd-video-note').count(), 0, 'the video loaded, no fallback note')
+    assert.deepEqual(await page.locator('.jd-quality-btn').allInnerTexts(), ['واضحة 720p', 'خفيفة 480p', 'الأصلية (٨٨٩ ميغابايت)'])
+    assert.equal(await page.locator('.jd-quality-btn.is-on').innerText(), 'واضحة 720p')
+    await page.getByRole('button', { name: 'خفيفة 480p' }).click()
+    assert.equal(await player.getAttribute('src'), `${base}/__mock-video.webm?q=480`)
+    await page.getByRole('button', { name: /^الأصلية/ }).click()
+    assert.deepEqual([await player.getAttribute('src'), await player.getAttribute('preload')], [`${base}/__mock-video.webm?original`, 'metadata'])
+    assert.match(await text(page.locator('.jd-video-note')), /الملف الأصلي كبير/)
+    assert.equal(await page.getByRole('link', { name: 'تنزيل الملف الأصلي' }).getAttribute('href'), `${base}/__mock-video.webm?download=1`)
+    await page.getByRole('button', { name: 'واضحة 720p' }).click()
     assert.deepEqual(state.videoRequests.at(-1), { action: 'judge_video', projectId: state.projects[0].id, authorization: `Bearer ${judgeToken}` })
     await noOverflow(page, 'watch 1280')
     if (shots) await page.screenshot({ path: `${shots}/judge-watch-1280.png`, fullPage: true })
@@ -259,9 +272,17 @@ try {
     await page.locator('#jd-rewatch').click()
     await page.locator('#jd-watch').waitFor()
     assert.match(await text(page.locator('#jd-start-scoring')), /متابعة التقييم/)
-    await page.locator('.jd-video-note').waitFor({ timeout: 15000 })
-    assert.match(await text(page.locator('.jd-video-note')), /تعذّر تشغيل الفيديو داخل الصفحة/)
-    assert.equal(await page.getByRole('link', { name: 'تنزيل الفيديو' }).getAttribute('href'), `${base}/__mock-video-broken.webm?download=1`)
+    await page.locator('.jd-video-note[role="alert"]').waitFor({ timeout: 15000 })
+    assert.match(await text(page.locator('.jd-video-note[role="alert"]')), /تعذّر تشغيل الفيديو داخل الصفحة/)
+    assert.equal(await page.getByRole('link', { name: 'تنزيل الملف الأصلي' }).getAttribute('href'), `${base}/__mock-video-broken.webm?download=1`)
+    // قبل إنتاج نسخ المشاهدة: يشتغل الأصل مع تنبيه بحجمه، بلا أزرار جودة
+    state.videoMode = 'original'
+    await page.reload()
+    await page.locator('#jd-rewatch').click()
+    await page.locator('video.jd-video').waitFor()
+    assert.equal(await page.locator('video.jd-video').getAttribute('src'), `${base}/__mock-video.webm?original`)
+    assert.equal(await page.locator('.jd-quality').count(), 0)
+    assert.match(await text(page.locator('.jd-video-note')), /هذا الملف الأصلي كبير \(٨٨٩ ميغابايت\)[\s\S]*قيد التجهيز/)
     // فيديو غير متاح: رسالة واضحة وزر إعادة المحاولة
     state.videoMode = 'missing'
     await page.reload()
@@ -359,7 +380,7 @@ try {
     await page.evaluate(() => { window.__opened = []; window.open = (...args) => { window.__opened.push(args); return null } })
     await page.locator('#jd-works-online article.jd-card').first().getByRole('button', { name: 'مشاهدة الفيديو' }).click()
     await page.waitForFunction(() => window.__opened.length === 1)
-    assert.deepEqual(await page.evaluate(() => window.__opened[0]), [`${base}/__mock-video.webm`, '_blank', 'noopener,noreferrer'])
+    assert.deepEqual(await page.evaluate(() => window.__opened[0]), [`${base}/__mock-video.webm?q=720`, '_blank', 'noopener,noreferrer'], 'the admin opens the light copy too')
     assert.equal(state.videoRequests.at(-1).authorization, `Bearer ${adminToken}`)
     if (shots) await page.screenshot({ path: `${shots}/admin-works-1280.png`, fullPage: true })
 

@@ -94,7 +94,8 @@ export default function Projects({ supabase, event, toast }) {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session?.access_token) throw new Error('انتهت الجلسة — سجّل الدخول مجددًا')
       const data = await callSubmissions('judge_video', { projectId: project.id }, { token: session.access_token })
-      const url = toSafeHttpUrl(data.url)
+      // نسخة المشاهدة الخفيفة إن وُجدت (تفتح فورًا)، وإلا الملف الأصلي
+      const url = toSafeHttpUrl(data.previews?.hd?.url || data.previews?.light?.url || data.url)
       if (!url) throw new Error('لا يوجد فيديو لهذا العمل')
       window.open(url, '_blank', 'noopener,noreferrer')
     } catch (err) {

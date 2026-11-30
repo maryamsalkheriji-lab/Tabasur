@@ -137,3 +137,15 @@ export function driveLinkName(code, teamName, title) {
   const safe = value => cleanText(value, 60).replace(/[\\/:*?"<>|#%{}$~]/g, ' ').replace(/\s+/g, ' ').trim()
   return [code, safe(teamName), safe(title)].filter(Boolean).join(' - ')
 }
+
+/* ─── نسخ المشاهدة الخفيفة ───
+ * الفيديو الأصلي يُرفع بجودته الكاملة (قد يبلغ 40 ميغابت في الثانية)، فلا يشتغل بثًّا على نت عادي. لكل فيديو مرفوع تُنتَج
+ * نسختان مضغوطتان (tools/previews/make-previews.mjs عبر GitHub Actions) وتُحفظان في الحاوية نفسها بجانب الأصل بهذا الاسم،
+ * والخادم يقدّمهما للمحكّم إن وُجدتا. لا عمود في قاعدة البيانات: الاسم مشتق من مسار الأصل. */
+export const PREVIEW_VARIANTS = Object.freeze([
+  Object.freeze({ key: 'hd', side: 720, suffix: '-720.mp4', crf: 22, maxrate: 2800, audio: 128 }),
+  Object.freeze({ key: 'light', side: 480, suffix: '-480.mp4', crf: 25, maxrate: 1000, audio: 96 }),
+])
+export function previewPath(videoPath, suffix) {
+  return `previews/${String(videoPath || '').replace(/\.[a-z0-9]{2,5}$/i, '')}${suffix}`
+}

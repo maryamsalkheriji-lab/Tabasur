@@ -1,0 +1,51 @@
+# Light viewing copies of the qualified Tabsur videos (720p and 480p, fast start), so judges can play them instantly.
+# The originals are up to 40 Mbit/s and do not stream on an ordinary connection. See tools/previews/make-previews.mjs.
+# Runs when started by hand (Actions → Video previews → Run workflow) or when tools/previews/RUN changes on main.
+# Needs one repository secret: SUPABASE_SERVICE_ROLE_KEY. Forks never receive it.
+name: Video previews
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Team code, e.g. TB-015 (empty = every qualified video that has no preview yet)'
+        required: false
+        default: ''
+      force:
+        description: 'Rebuild even if the previews already exist'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['tools/previews/RUN']
+
+permissions: {}
+
+concurrency:
+  group: video-previews
+  cancel-in-progress: false
+
+jobs:
+  previews:
+    name: Previews ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Make previews
+        env:
+          SUPABASE_URL: https://hmxnubgqtygipxuxyuqt.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 6
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+        run: node tools/previews/make-previews.mjs

@@ -120,7 +120,10 @@ export async function startFakeStorage({ failChunks = 0 } = {}) {
     get base() { return base() },
     env: () => ({ SUBMISSIONS_STORAGE_URL: base(), SUBMISSIONS_STORAGE_KEY: FAKE_SERVICE_KEY }),
     config: () => ({ projectUrl: base(), serviceKey: FAKE_SERVICE_KEY, bucket: 'submissions' }),
-    videos: () => [...state.objects.entries()].filter(([key]) => !key.startsWith('submissions/consents/')).map(([key, obj]) => ({ key, ...obj })),
+    videos: () => [...state.objects.entries()].filter(([key]) => !key.startsWith('submissions/consents/') && !key.startsWith('submissions/previews/')).map(([key, obj]) => ({ key, ...obj })),
+    previews: () => [...state.objects.entries()].filter(([key]) => key.startsWith('submissions/previews/')).map(([key, obj]) => ({ key, ...obj })),
+    // يضع كائنًا في الحاوية مباشرة (كما تفعل أداة نسخ المشاهدة من خارج الموقع)
+    put: (key, data, contentType = 'application/octet-stream') => { state.objects.set(key, { id: randomBytes(8).toString('hex'), size: data.length, contentType, md5: createHash('md5').update(data).digest('hex'), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), data }) },
     consents: () => [...state.objects.entries()].filter(([key]) => key.startsWith('submissions/consents/')).map(([key, obj]) => ({ key, ...obj })),
     close: () => new Promise(resolve => server.close(resolve)),
   }

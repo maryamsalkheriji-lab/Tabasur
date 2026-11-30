@@ -722,3 +722,11 @@
   .jd-tracks { grid-template-columns: 1fr; }
   .jd-track-go { align-self: stretch; justify-content: center; }
 }
+
+/* ── جودة المشاهدة: نسخة واضحة، نسخة خفيفة للاتصال الضعيف، والملف الأصلي ── */
+.jd-quality { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.jd-quality > span { font-size: 13px; color: var(--jd-muted); margin-inline-end: 2px; }
+.jd-quality-btn { min-height: 38px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(150,76,255,.32); background: transparent; color: var(--jd-text-3); font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.jd-quality-btn:hover { background: rgba(150,76,255,.14); color: #fff; }
+.jd-quality-btn.is-on { background: #fff; color: var(--jd-accent-dark); border-color: #fff; }
+.jd-video-note .jd-link { font-size: inherit; }

@@ -5,6 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createHandler } from '../server/submissions/handler.js'
+import { previewPath, PREVIEW_VARIANTS } from '../server/submissions/keys.js'
 import { createHarness, video } from './helpers/submissions-harness.mjs'
 
 const { fake, storage, call, uploadBytes, teamReadyForVideo, freshDatabase } = await createHarness()
@@ -130,6 +131,17 @@ test('tabsur judging: qualified teams land in the right track event, judges watc
   assert.ok(file.body.url.includes(stored.key.replace('submissions/', '')) && /token=/.test(file.body.url), file.body.url)
   assert.ok(/download=/.test(file.body.downloadUrl))
   assert.equal((await fetch(file.body.url)).status, 200, 'the signed link serves the video')
+  // قبل إنتاج نسخ المشاهدة: الأصل فقط مع حجمه؛ وبعد وجودها في الحاوية تُقدَّم روابطها (720 و480) والأصل يبقى متاحًا
+  assert.deepEqual([file.body.previews, file.body.size], [{}, video().size])
+  const originalPath = stored.key.replace('submissions/', '')
+  assert.equal(previewPath(originalPath, '-720.mp4'), `previews/${originalPath.replace(/\.mp4$/, '')}-720.mp4`)
+  assert.equal(previewPath('life/TB-001/TB-001-abc.MOV', '-480.mp4'), 'previews/life/TB-001/TB-001-abc-480.mp4')
+  for (const [suffix, bytes] of [['-720.mp4', 5000], ['-480.mp4', 2000]]) await fake.put(`submissions/${previewPath(originalPath, suffix)}`, Buffer.alloc(bytes, 3), 'video/mp4')
+  const withPreviews = (await watch('j1', fileProject.id)).body
+  assert.deepEqual([withPreviews.previews.hd.size, withPreviews.previews.hd.height, withPreviews.previews.light.size, withPreviews.previews.light.height], [5000, 720, 2000, 480])
+  assert.ok(withPreviews.previews.hd.url.includes('-720.mp4') && withPreviews.previews.light.url.includes('-480.mp4'))
+  assert.equal(withPreviews.url.split('?')[0], file.body.url.split('?')[0], 'the original stays available next to the light copies')
+  assert.equal((await fetch(withPreviews.previews.light.url)).status, 200)
   assert.deepEqual((await watch('j1', linkProject.id)).body, { ok: true, kind: 'link', url: DRIVE_LINK, title: 'فرص المدينة' })
   for (const token of ['other', 'forged', 'revoked', 'expired', 'unknown']) assert.equal((await watch(token, fileProject.id)).status, 404, token)
   assert.equal((await watch('j1', inperson[0].id)).status, 404, 'a judge cannot open a video of the other track')
