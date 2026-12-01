@@ -1,7 +1,8 @@
 # Light viewing copies of the qualified Tabsur videos (720p and 480p, fast start), so judges can play them instantly.
 # The originals are up to 40 Mbit/s and do not stream on an ordinary connection. See tools/previews/make-previews.mjs.
 # Runs when started by hand (Actions → Video previews → Run workflow) or when tools/previews/RUN changes on main.
-# Needs one repository secret: SUPABASE_SERVICE_ROLE_KEY. Forks never receive it.
+# No secrets: the job proves its identity to cubex.com.sa with a GitHub OIDC token (server/submissions/workflow-auth.js),
+# and the site hands it short-lived links: download the original, upload each copy to its own path.
 name: Video previews
 
 on:
@@ -19,7 +20,8 @@ on:
     branches: [main]
     paths: ['tools/previews/RUN']
 
-permissions: {}
+permissions:
+  id-token: write   # the OIDC identity token; nothing else
 
 concurrency:
   group: video-previews
@@ -42,8 +44,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
       - name: Make previews
         env:
-          SUPABASE_URL: https://hmxnubgqtygipxuxyuqt.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SITE_URL: https://cubex.com.sa
           SHARD: ${{ matrix.shard }}
           SHARDS: 6
           ONLY: ${{ inputs.only }}

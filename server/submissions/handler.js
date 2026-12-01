@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { serviceClient, supabaseConfig, DbError } from './db.js'
 import { supabaseRepo, RegisterTeamError } from './repo.js'
 import { createStorage, storageConfig, StorageError, TUS_CHUNK_SIZE, SIGNED_UPLOAD_TTL_MS } from './storage.js'
+import { verifyWorkflowToken } from './workflow-auth.js'
 import {
   TRACKS, TRACK_LABELS, MAX_MEMBERS, TEAM_CODE_PATTERN, REVIEW_STATUSES, CONSENT_FORM_VERSION, CONSENT_MAX_BYTES,
   parseMobile, nameKey, teamNameKey, cleanText, videoExtension, isVideoFile, driveFileName, consentExtension, consentMime, normalizeNationalId, consentFileName, normalizeDriveLink, driveLinkName, PREVIEW_VARIANTS, previewPath,
@@ -714,6 +715,35 @@ const ACTIONS = {
     }
   },
 
+  // نسخ المشاهدة الخفيفة: لسير عمل GitHub Actions فقط (توكن OIDC موقّع من GitHub لملف سير العمل على main في مستودعنا).
+  // بلا code: قائمة فيديوهات المتأهلين وما لها من نسخ. مع code: روابط مؤقتة لفريق واحد، تنزيل الأصل ورفع كل نسخة إلى مسارها فقط.
+  async preview_manifest({ repo, body, req, storage, verifyWorkflow }) {
+    const token = String(req.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim()
+    if (!token || token.length > 8192) throw new HttpError(401, 'UNAUTHORIZED')
+    let workflow = null
+    try { workflow = await verifyWorkflow(token) } catch { throw new HttpError(503, 'WORKFLOW_KEYS_UNAVAILABLE') }
+    if (!workflow) throw new HttpError(403, 'FORBIDDEN')
+    if (!storage) throw new HttpError(503, 'STORAGE_NOT_CONFIGURED')
+    const only = cleanText(body.code, 16).toUpperCase()
+    if (only && !TEAM_CODE_PATTERN.test(only)) throw new HttpError(400, 'INVALID_CODE')
+    const uploaded = (await repo.listTeamsWithMembers()).filter(team => team.video_file_id && !isLinkVideo(team))
+    const chosen = only ? uploaded.filter(team => team.code === only) : uploaded.filter(team => reviewView(team).status === 'qualified')
+    if (only && !chosen.length) throw new HttpError(404, 'VIDEO_NOT_FOUND')
+    const teams = await Promise.all(chosen.map(async team => {
+      const previews = await Promise.all(PREVIEW_VARIANTS.map(async variant => {
+        const path = previewPath(team.video_file_id, variant.suffix)
+        const info = await storage.info(path).catch(() => null)
+        return {
+          key: variant.key, side: variant.side, suffix: variant.suffix, crf: variant.crf, maxrate: variant.maxrate, audio: variant.audio, exists: Boolean(info), size: info?.size ?? null,
+          ...(only ? { uploadUrl: storage.signedUploadUrl(path, await storage.signUpload(path)) } : {}),
+        }
+      }))
+      return { code: team.code, size: Number(team.video_size) || 0, previews, ...(only ? { downloadUrl: await storage.signedViewUrl(team.video_file_id, VIEW_URL_SECONDS) } : {}) }
+    }))
+    if (only) await repo.logUpload({ team_id: chosen[0].id, team_code: chosen[0].code, action: 'preview_requested', file_id: chosen[0].video_file_id, detail: { run: workflow.runId, actor: workflow.actor } })
+    return { teams, apikey: (process.env.VITE_SUPABASE_ANON_KEY || '').trim() || null }
+  },
+
   // قرار المنظّمة على فيديو الفريق: qualified / rejected، أو pending للتراجع. لا يصل منه شيء إلى المشاركين.
   async admin_review({ repo, body, admin, nowMs }) {
     const status = String(body.status || '')
@@ -776,6 +806,7 @@ export function createHandler(deps = {}) {
   const now = deps.now || Date.now
   const verifyAdmin = deps.verifyAdmin || defaultVerifyAdmin
   const resolveJudgeVideo = deps.resolveJudgeVideo || defaultResolveJudgeVideo
+  const verifyWorkflow = deps.verifyWorkflow || verifyWorkflowToken
 
   return async function handler(req, res) {
     if (req.method !== 'POST') {
@@ -794,7 +825,7 @@ export function createHandler(deps = {}) {
     const run = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null
     if (!run) return json(res, 400, { ok: false, code: 'UNKNOWN_ACTION' })
     try {
-      const ctx = { repo, storage: getStorage(), nowMs, req, body, verifyAdmin, resolveJudgeVideo }
+      const ctx = { repo, storage: getStorage(), nowMs, req, body, verifyAdmin, resolveJudgeVideo, verifyWorkflow }
       if (action.startsWith('admin_')) ctx.admin = await requireAdmin(ctx)
       const result = await run(ctx)
       return json(res, 200, { ok: true, ...result })

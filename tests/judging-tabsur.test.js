@@ -27,7 +27,8 @@ test('tabsur judging: qualified teams land in the right track event, judges watc
     await as(null)
     return row ? { kind: row.kind, path: row.path, link: row.link, fileName: row.file_name, mime: row.mime, title: row.title } : null
   }
-  const handler = createHandler({ repo, storage: storage(), verifyAdmin: async token => (token === 'admin-token' ? { id: ADMIN_ID, email: 'admin@example.com' } : null), resolveJudgeVideo })
+  const handler = createHandler({ repo, storage: storage(), verifyAdmin: async token => (token === 'admin-token' ? { id: ADMIN_ID, email: 'admin@example.com' } : null), resolveJudgeVideo,
+    verifyWorkflow: async token => (token === 'workflow-token' ? { repository: 'owner/repo', runId: '7', actor: 'runner' } : null) })
 
   // ─── تسليمات تَبصَّر: حضوري، مختلط، عن بُعد (ملف)، عن بُعد (رابط Drive)، وفريق غير متأهل ───
   async function teamWithVideo(name, track, mobiles, title) {
@@ -142,6 +143,30 @@ test('tabsur judging: qualified teams land in the right track event, judges watc
   assert.ok(withPreviews.previews.hd.url.includes('-720.mp4') && withPreviews.previews.light.url.includes('-480.mp4'))
   assert.equal(withPreviews.url.split('?')[0], file.body.url.split('?')[0], 'the original stays available next to the light copies')
   assert.equal((await fetch(withPreviews.previews.light.url)).status, 200)
+
+  // ─── سير عمل نسخ المشاهدة (GitHub Actions): قائمة المتأهلين، ثم روابط مؤقتة لفريق واحد، بلا أي مفتاح ───
+  const workflow = { token: 'workflow-token' }
+  assert.equal((await call(handler, { action: 'preview_manifest' })).status, 401)
+  assert.deepEqual([(await call(handler, { action: 'preview_manifest' }, { token: 'j1' })).status, (await call(handler, { action: 'preview_manifest' }, admin)).status], [403, 403], 'neither a judge nor the admin session is a workflow')
+  const listed = await call(handler, { action: 'preview_manifest' }, workflow)
+  assert.equal(listed.status, 200, JSON.stringify(listed.body))
+  // المتأهلون أصحاب الملفات المرفوعة فقط: لا رابط Drive ولا الفريق غير المتأهل. القائمة بلا روابط.
+  assert.deepEqual(listed.body.teams.map(t => [t.code, t.size, ...t.previews.map(p => [p.key, p.side, p.exists])]).sort(), [
+    ['TB-001', video().size, ['hd', 720, false], ['light', 480, false]], ['TB-002', video().size, ['hd', 720, false], ['light', 480, false]], ['TB-003', video().size, ['hd', 720, true], ['light', 480, true]]])
+  assert.ok(!JSON.stringify(listed.body).includes('token='), 'the list carries no links')
+  assert.equal((await call(handler, { action: 'preview_manifest', code: 'nope' }, workflow)).body.code, 'INVALID_CODE')
+  assert.equal((await call(handler, { action: 'preview_manifest', code: 'TB-004' }, workflow)).body.code, 'VIDEO_NOT_FOUND', 'a Drive link has nothing to convert')
+  const one = (await call(handler, { action: 'preview_manifest', code: 'tb-001' }, workflow)).body
+  assert.deepEqual([one.teams.length, one.teams[0].code, one.teams[0].previews.map(p => p.exists)], [1, 'TB-001', [false, false]])
+  assert.equal((await fetch(one.teams[0].downloadUrl)).status, 200, 'the original downloads through its temporary link')
+  for (const variant of one.teams[0].previews) {
+    assert.ok(variant.uploadUrl.includes(`/object/upload/sign/submissions/previews/destination/TB-001/`) && variant.uploadUrl.includes(variant.suffix), variant.uploadUrl)
+    const put = await fetch(variant.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, body: Buffer.alloc(variant.side * 10, 4) })
+    assert.equal(put.status, 200, await put.text())
+  }
+  assert.deepEqual((await call(handler, { action: 'preview_manifest', code: 'TB-001' }, workflow)).body.teams[0].previews.map(p => [p.exists, p.size]), [[true, 7200], [true, 4800]])
+  assert.deepEqual(Object.keys((await watch('admin-token', inperson[0].id)).body.previews).sort(), ['hd', 'light'], 'what the workflow uploaded is what the judge is offered')
+  assert.equal((await rows("select count(*)::int as n from public.tb_upload_log where action = 'preview_requested' and team_code = 'TB-001'"))[0].n, 2, 'each request for links is logged')
   assert.deepEqual((await watch('j1', linkProject.id)).body, { ok: true, kind: 'link', url: DRIVE_LINK, title: 'فرص المدينة' })
   for (const token of ['other', 'forged', 'revoked', 'expired', 'unknown']) assert.equal((await watch(token, fileProject.id)).status, 404, token)
   assert.equal((await watch('j1', inperson[0].id)).status, 404, 'a judge cannot open a video of the other track')
