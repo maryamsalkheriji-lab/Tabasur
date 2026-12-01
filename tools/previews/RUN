@@ -1,2 +1,2 @@
-only=TB-039
-run=2
+# Options for a run started by pushing this file: only=TB-015 (one team), force=true (rebuild). Change run= to start a run.
+run=3
