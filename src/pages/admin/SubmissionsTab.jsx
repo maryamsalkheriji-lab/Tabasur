@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
 import { callSubmissions } from '../../lib/submissions'
 import { remoteTracks, formatBytes } from '../../lib/remote-camp'
@@ -76,7 +76,7 @@ function exportTeamsCSV(teams, label) {
 
 // view = 'all' تبويب «التسليمات» (كل الفرق مع أزرار القرار) · view = 'qualified' تبويب «المتأهلون» (الفرق التي تأهّل فيديوها فقط)
 // view = 'consents' تبويب «الإقرارات» (ملف الإقرار الموقّع لكل عضو، للمراجعة والأرشفة)
-export default function SubmissionsTab({ token, onLoaded, view = 'all' }) {
+export default function SubmissionsTab({ token, onLoaded, onSessionExpired, view = 'all' }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -93,6 +93,13 @@ export default function SubmissionsTab({ token, onLoaded, view = 'all' }) {
   const consentsView = view === 'consents'
 
   const describe = err => ERROR_TEXT[err?.code] || `${err?.code || 'خطأ'}${err?.extra?.mobile ? ` (${err.extra.mobile})` : ''}`
+  // الجلسة انتهت أو أُنهيت من نافذة أخرى: نرجع لنموذج الدخول بدل رسالة خطأ لا يُفهم منها شيء
+  const expiredRef = useRef(onSessionExpired)
+  expiredRef.current = onSessionExpired
+  const fail = err => {
+    if (err?.code === 'UNAUTHORIZED' && expiredRef.current) { expiredRef.current(); return }
+    setError(describe(err))
+  }
 
   const load = useCallback(async () => {
     if (!token) { setLoading(false); setError(ERROR_TEXT.UNAUTHORIZED); return }
@@ -102,7 +109,7 @@ export default function SubmissionsTab({ token, onLoaded, view = 'all' }) {
       setData(result)
       setSettingsForm({ open: result.settings.open, deadline: toLocalInput(result.settings.deadline), maxGb: String(result.settings.maxBytes / GB) })
     } catch (err) {
-      setError(describe(err))
+      fail(err)
     } finally { setLoading(false) }
   }, [token])
 
@@ -132,7 +139,7 @@ export default function SubmissionsTab({ token, onLoaded, view = 'all' }) {
       const result = await callSubmissions(action, payload, { token })
       if (successText) setNotice(successText)
       return result
-    } catch (err) { setError(describe(err)); return null } finally { setBusy('') }
+    } catch (err) { fail(err); return null } finally { setBusy('') }
   }
 
   async function saveSettings(event) {
@@ -180,7 +187,8 @@ export default function SubmissionsTab({ token, onLoaded, view = 'all' }) {
       downloadBlob(new Blob([zipped], { type: 'application/zip' }), `tabasur-consents-${new Date().toISOString().slice(0, 10)}.zip`)
       setNotice(`نُزّل ملف ZIP يحوي ${Object.keys(files).length} إقرارًا.`)
     } catch (err) {
-      setError(err?.code ? describe(err) : 'تعذّر تنزيل بعض الملفات. حاولي مرة أخرى أو نزّلي الملفات واحدًا واحدًا.')
+      if (err?.code) fail(err)
+      else setError('تعذّر تنزيل بعض الملفات. حاولي مرة أخرى أو نزّلي الملفات واحدًا واحدًا.')
     } finally { setBusy(''); setZipProgress('') }
   }
 

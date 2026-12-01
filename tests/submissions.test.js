@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { MAX_MEMBERS, CONSENT_MAX_BYTES, consentExtension, normalizeNationalId, consentFileName } from '../server/submissions/keys.js'
 import { mobileKeyFromStored, nameKey, teamNameKey, driveFileName, parseMobile, normalizeDriveLink, driveLinkName } from '../server/submissions/keys.js'
 import { resumableEndpoint, TUS_CHUNK_SIZE } from '../server/submissions/storage.js'
-import { createHandler, CHUNK_SIZE } from '../server/submissions/handler.js'
+import { createHandler, CHUNK_SIZE, HttpError } from '../server/submissions/handler.js'
 import { createHarness, NATIONAL_ID, video, consentFile, b64, response } from './helpers/submissions-harness.mjs'
 
 const { fake, storage, call, uploadBytes, teamConsents, registerTeam, signConsent, signAll, teamReadyForVideo, freshDatabase } = await createHarness()
@@ -273,6 +273,11 @@ test('admin: overview with declarations and storage usage, settings, signed link
   const handler = createHandler({ repo, storage: storage(), verifyAdmin: async token => (token === 'admin-token' ? { id: 'u1', email: 'admin@example.com' } : null) })
   assert.equal((await call(handler, { action: 'admin_overview' })).status, 401)
   assert.equal((await call(handler, { action: 'admin_overview' }, { token: 'wrong' })).status, 403)
+  // جلسة أُنهيت (خروج من نافذة أخرى) أو انتهت: «سجّلي الدخول من جديد»، لا «الحساب ليس في admin_users»
+  const expired = createHandler({ repo, storage: storage(), verifyAdmin: async () => { throw new HttpError(401, 'UNAUTHORIZED') } })
+  const expiredCall = await call(expired, { action: 'admin_overview' }, { token: 'revoked-session' })
+  assert.equal(expiredCall.status, 401)
+  assert.equal(expiredCall.body.code, 'UNAUTHORIZED')
 
   const nourCard = await teamReadyForVideo(handler, 'فريق النور', 'destination', ['0501111111', '0502222222', '0503333333'])
   const start = await call(handler, { action: 'start', team: { mode: 'existing', code: nourCard.code, mobile: '0501111111' }, video: video() })

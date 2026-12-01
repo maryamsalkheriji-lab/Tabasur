@@ -119,7 +119,9 @@ export function useAdminSession({ idleTimeoutMs = ADMIN_IDLE_TIMEOUT_MS, recover
     recovering.current = false
     setSession(null)
     setStatus('signed_out')
-    try { if (supabase) await supabase.auth.signOut() } catch { /* نكمل المسح المحلي */ }
+    // scope: 'local' ينهي جلسة هذه النافذة فقط. الافتراضي في Supabase ('global') ينهي كل جلسات الحساب،
+    // فخروج نافذة (أو خروجها التلقائي بعد 30 دقيقة بلا نشاط) كان يقطع جلسة /admin أو /judge/admin المفتوحة في نافذة أخرى.
+    try { if (supabase) await supabase.auth.signOut({ scope: 'local' }) } catch { /* نكمل المسح المحلي */ }
     clearStoredAdminSession()
   }, [])
 

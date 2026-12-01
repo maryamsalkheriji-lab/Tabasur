@@ -316,9 +316,12 @@ async function defaultVerifyAdmin(token) {
   const sb = serviceClient()
   if (!sb) return null
   const { data, error } = await sb.auth.getUser(token)
-  if (error || !data?.user) return null
+  // جلسة منتهية أو أُنهيت (خروج من نافذة أخرى، أو انتهت صلاحية التوكن) ليست «حسابًا غير أدمن»: نطلب الدخول من جديد.
+  if (error && (!error.status || error.status >= 500)) throw new HttpError(503, 'DB_UNAVAILABLE')
+  if (error || !data?.user) throw new HttpError(401, 'UNAUTHORIZED')
   const { data: row, error: adminError } = await sb.from('admin_users').select('user_id').eq('user_id', data.user.id).maybeSingle()
-  if (adminError || !row) return null
+  if (adminError) throw new HttpError(503, 'DB_UNAVAILABLE')
+  if (!row) return null
   return { id: data.user.id, email: data.user.email || '' }
 }
 

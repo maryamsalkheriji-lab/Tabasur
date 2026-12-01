@@ -299,6 +299,12 @@ export default function Admin() {
     await auth.signOut()
   }, [auth])
 
+  // السيرفر رفض الجلسة (انتهت، أو سُجّل الخروج من نافذة أخرى): نعرض نموذج الدخول مع سبب واضح
+  const sessionExpired = useCallback(async () => {
+    await logout()
+    setAuthError('انتهت جلسة الدخول. سجّلي الدخول من جديد.')
+  }, [logout])
+
   /* Filter + sort */
   const filtered = rows
     .filter(r => {
@@ -935,7 +941,7 @@ export default function Admin() {
           </>
         )}
         {isSupabaseActive && ['submissions', 'qualified', 'consents'].includes(activeTab) && (
-          <SubmissionsTab token={auth.session?.access_token || ''} onLoaded={setSubmissionStats} view={activeTab === 'submissions' ? 'all' : activeTab} />
+          <SubmissionsTab token={auth.session?.access_token || ''} onLoaded={setSubmissionStats} onSessionExpired={sessionExpired} view={activeTab === 'submissions' ? 'all' : activeTab} />
         )}
         </main>
       </div>
