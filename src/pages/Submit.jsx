@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../lib/language'
-import { remoteTracks, formatBytes } from '../lib/remote-camp'
+import { SUBMISSIONS_OPEN, remoteTracks, formatBytes } from '../lib/remote-camp'
 import { DEFAULT_COUNTRY, validateMobile } from '../lib/phone'
 import PhoneInput from '../components/PhoneInput'
 import {
@@ -94,10 +94,13 @@ export default function Submit() {
     return () => { active = false }
   }, [])
 
-  const ready = Boolean(config && config.open && config.uploadReady && !(config.deadline && Date.parse(config.deadline) < Date.now()))
+  // انتهى التسليم: مفتاح الموقع SUBMISSIONS_OPEN، أو إعدادات الخادم (مغلق أو فات الموعد)
+  const ended = !SUBMISSIONS_OPEN || Boolean(config && (!config.open || (config.deadline && Date.parse(config.deadline) < Date.now())))
+  const ready = !ended && Boolean(config && config.uploadReady)
   const maxBytes = config?.maxBytes || 3 * 1024 * 1024 * 1024
   const maxLabel = formatBytes(maxBytes, lang)
-  const statusText = config === null ? copy.status.loading
+  const statusText = ended ? copy.status.closed
+    : config === null ? copy.status.loading
     : config === false ? copy.status.notReady
     : !config.open ? copy.status.closed
     : config.deadline && Date.parse(config.deadline) < Date.now() ? copy.errors.DEADLINE_PASSED
@@ -511,10 +514,17 @@ export default function Submit() {
       <header className={styles.header}>
         <Link to="/tabsur" className={styles.breadcrumb}>{copy.breadcrumbCamp} <span>/</span> {copy.breadcrumb}</Link>
         <h1 id="submit-title">{copy.heroTitle} <span>{copy.heroAccent}</span></h1>
-        <p>{copy.heroText}</p>
+        {!ended && <p>{copy.heroText}</p>}
       </header>
 
-      {view === 'choose' && <>
+      {ended && <section className={styles.receipt} id="submissions-ended">
+        <div className={`${styles.successIcon} ${styles.endedIcon}`}><Icon name="lock" /></div>
+        <h2>{copy.ended.title}</h2>
+        <p>{copy.ended.text}</p>
+        <div className={styles.actions}><Link to="/tabsur" className={styles.primary}>{copy.actions.home}</Link></div>
+      </section>}
+
+      {!ended && view === 'choose' && <>
         <section className={styles.modes} aria-label={copy.modes.title}>
           <button type="button" className={styles.modeCard} onClick={() => { setView('new'); setError('') }} id="mode-new">
             <span className={styles.modeIcon}><Icon name="users" /></span><strong>{copy.modes.newTitle}</strong><span>{copy.modes.newText}</span>
@@ -526,7 +536,7 @@ export default function Submit() {
         <section className={styles.rules} id="submit-rules"><h2>{copy.rules.title}</h2><ul>{copy.rules.items.map((rule, index) => <li key={index}><Icon name="check" />{rule}</li>)}</ul></section>
       </>}
 
-      {view === 'new' && <form className={styles.form} onSubmit={registerTeam} noValidate id="new-team-form">
+      {!ended && view === 'new' && <form className={styles.form} onSubmit={registerTeam} noValidate id="new-team-form">
         <section className={styles.section}>
           <div className={styles.sectionHead}><span className={styles.step}>1</span><h2>{copy.team.sectionTitle}</h2></div>
           <div className="field">
@@ -582,7 +592,7 @@ export default function Submit() {
         </div>
       </form>}
 
-      {view === 'existing' && <div className={styles.form} id="existing-team">
+      {!ended && view === 'existing' && <div className={styles.form} id="existing-team">
         <form onSubmit={lookupTeam} noValidate className={styles.section}>
           <div className={styles.sectionHead}><span className={styles.step}><Icon name="key" /></span><h2>{copy.modes.existingTitle}</h2></div>
           <p className={styles.hintText}>{copy.existing.hint}</p>

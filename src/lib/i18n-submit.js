@@ -7,8 +7,12 @@ export const SUBMIT_COPY = {
     heroTitle: 'تسليم فيديو', heroAccent: 'الفريق.',
     heroText: 'فيديو واحد لكل فريق، للمسارَين الحضوري وعن بُعد. يُسجَّل الفريق من هذه الصفحة، ثم يرفع كل عضو إقراره الموقّع، ثم يُرفع الفيديو مباشرة دون الدخول إلى أي مجلد.',
     status: {
-      open: 'باب التسليم مفتوح الآن', closed: 'باب التسليم مغلق حاليًا', notReady: 'خدمة الرفع قيد التجهيز، يُرجى المحاولة لاحقًا',
+      open: 'باب التسليم مفتوح الآن', closed: 'انتهى التسجيل وتسليم الفيديوهات', notReady: 'خدمة الرفع قيد التجهيز، يُرجى المحاولة لاحقًا',
       loading: 'جارٍ التحقق من حالة التسليم…', maxSize: value => `الحد الأقصى لحجم الفيديو ${value}`,
+    },
+    ended: {
+      title: 'انتهى تسليم الفيديوهات',
+      text: 'انتهى التسجيل وتسليم الفيديوهات في المسارين الحضوري وعن بُعد، ولا يمكن تسجيل فريق أو رفع فيديو. الأعمال الآن في مرحلة التقييم، ويُعلن موعد حفل عرض الأعمال والتكريم لاحقًا.',
     },
     modes: {
       title: 'نوع التسليم',
@@ -94,7 +98,7 @@ export const SUBMIT_COPY = {
     },
     errors: {
       NETWORK: 'تعذّر الاتصال بالخادم. يُرجى التحقق من الإنترنت ثم إعادة المحاولة.',
-      SUBMISSIONS_CLOSED: 'باب التسليم مغلق حاليًا.',
+      SUBMISSIONS_CLOSED: 'انتهى تسليم الفيديوهات.',
       DEADLINE_PASSED: 'انتهى موعد التسليم.',
       STORAGE_NOT_CONFIGURED: 'خدمة الرفع قيد التجهيز حاليًا. يُرجى المحاولة بعد قليل.',
       STORAGE_UNAVAILABLE: 'خدمة الرفع غير متاحة حاليًا. يُرجى المحاولة بعد قليل، وفي حال استمرار المشكلة التواصل مع المنظّمين.',
@@ -136,8 +140,12 @@ export const SUBMIT_COPY = {
     heroTitle: 'Submit your', heroAccent: 'team video.',
     heroText: 'One video per team, for both the in-person and remote tracks. Register the team here, then each member uploads a signed declaration, then upload the video directly without entering any folder.',
     status: {
-      open: 'Submissions are open now', closed: 'Submissions are currently closed', notReady: 'The upload service is being prepared, please come back later',
+      open: 'Submissions are open now', closed: 'Registration and video submissions have ended', notReady: 'The upload service is being prepared, please come back later',
       loading: 'Checking submission status…', maxSize: value => `Maximum video size ${value}`,
+    },
+    ended: {
+      title: 'Video submissions have ended',
+      text: 'Registration and video submissions have ended for both the in-person and remote tracks; no team can be registered and no video can be uploaded. The work is now being evaluated; the showcase and awards ceremony date will be announced later.',
     },
     modes: {
       title: 'Start here',
@@ -223,7 +231,7 @@ export const SUBMIT_COPY = {
     },
     errors: {
       NETWORK: 'Could not reach the server. Check your connection and try again.',
-      SUBMISSIONS_CLOSED: 'Submissions are currently closed.',
+      SUBMISSIONS_CLOSED: 'Video submissions have ended.',
       DEADLINE_PASSED: 'The submission deadline has passed.',
       STORAGE_NOT_CONFIGURED: 'The upload service is still being prepared. Please try again shortly.',
       STORAGE_UNAVAILABLE: 'The upload service is unavailable right now. Try again shortly, and contact the organizers if it persists.',

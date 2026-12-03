@@ -114,8 +114,13 @@ create policy "admins can read registrations"
   using ((select public.is_admin()));
 
 -- ---------------------------------------------------------------------
--- 5) طلبات الرعاية: إضافة فقط، مع فحص البيانات
+-- 5) طلبات الرعاية: مغلقة منذ 2026-12-03 (supabase/everything-ended-2026-12-03.sql)
+--    لا سياسة إضافة ولا صلاحية insert للموقع. لإعادة الفتح: أزل التعليق عن
+--    السياسة التالية وأضف: grant insert on table public.sponsor_registrations to anon, authenticated;
 -- ---------------------------------------------------------------------
+revoke insert on table public.sponsor_registrations from anon, authenticated;
+
+/*
 create policy "public can submit a sponsor request"
   on public.sponsor_registrations
   for insert
@@ -127,6 +132,7 @@ create policy "public can submit a sponsor request"
     and contact_email::text ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
     and char_length(coalesce(contact_mobile::text, '')) between 9 and 15
   );
+*/
 
 create policy "admins can read sponsor requests"
   on public.sponsor_registrations

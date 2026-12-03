@@ -35,7 +35,6 @@ function Hero() {
           <div className={`${styles.heroCtas} reveal`}>
             <a className="btn btn-primary" href="#about">{h.about}</a>
             <Link className={`btn ${styles.heroGhost}`} to="/tabsur/remote">{h.remote} <span className="arrow">{h.remoteArrow}</span></Link>
-            <Link className={`btn ${styles.heroGhost}`} to="/tabsur/submit">{h.submit} <span className="arrow">{h.remoteArrow}</span></Link>
           </div>
           <div className={`${styles.heroFacts} reveal`}>
             <span>{registrationStatus[lang]}</span>
@@ -569,17 +568,6 @@ function Sponsors() {
       </div>
 
       </>}
-      <div className="container">
-        <div className={`${styles.sponsorsCta} reveal`}>
-          <div>
-            <h3>{sp.ctaTitle}</h3>
-            <p>{sp.ctaText}</p>
-          </div>
-          <Link className={`btn btn-primary ${styles.sponsorsCtaBtn}`} to="/sponsor-register">
-            {sp.ctaButton} <span className="arrow">→</span>
-          </Link>
-        </div>
-      </div>
     </section>
   )
 }
@@ -599,11 +587,6 @@ function CTA() {
         <p className="reveal" style={{fontSize:'clamp(14px,1.4vw,17px)',color:'var(--ink-500)',maxWidth:'56ch',lineHeight:1.9}}>
           {c.text}
         </p>
-        <div className="reveal" style={{display:'flex',flexWrap:'wrap',gap:'12px',justifyContent:'center'}}>
-          <Link to="/tabsur/submit" className="btn btn-ghost" style={{fontSize:'16px',padding:'19px 38px'}}>
-            {c.submitButton} <span className="arrow">→</span>
-          </Link>
-        </div>
       </div>
     </section>
   )

@@ -76,8 +76,8 @@ test('English consent records the English policy text under the same version', (
   assert.equal(makePreviewConsent(true, 'life', '2026-11-01T10:00:00.000Z', 'fr'), null)
 })
 
-test('Submissions are open and every track leads to the team submission page, never to a public Drive folder', () => {
-  assert.equal(SUBMISSIONS_OPEN, true)
+test('Submissions have ended (2026-12-03), and every track still points at the team submission page, never at a public Drive folder', () => {
+  assert.equal(SUBMISSIONS_OPEN, false)
   assert.equal(SUBMIT_PATH, '/tabsur/submit')
   for (const track of remoteTracks) assert.equal(submitPathForTrack(track.id), `/tabsur/submit?track=${track.id}`)
   assert.equal(submitPathForTrack('unknown'), '/tabsur/submit')

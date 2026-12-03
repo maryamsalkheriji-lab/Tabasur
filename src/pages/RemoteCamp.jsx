@@ -17,7 +17,8 @@ function Icon({ name }) {
 
 // Submissions (2026-11-10): every track card leads to the team submission page (/tabsur/submit), where one video per
 // team is uploaded through the site into the organizer's private Drive. This page itself mounts no file input and
-// /api/remote-upload stays locked. Set SUBMISSIONS_OPEN to false to show the closed state again.
+// /api/remote-upload stays locked. Since 2026-12-03 SUBMISSIONS_OPEN is false: registration and submissions have ended, so
+// the page shows the ended notice, hides the footage library and the step numbers, and the track buttons are disabled.
 export default function RemoteCamp() {
   const { t } = useLanguage()
   const copy = t.remote
@@ -35,13 +36,13 @@ export default function RemoteCamp() {
         <div><Link to="/tabsur" className={styles.breadcrumb}>{copy.breadcrumbCamp} <span>/</span> {copy.breadcrumbRemote}</Link><h1 id="remote-title">{copy.heroTitle} <span>{copy.heroAccent}</span></h1><p>{copy.heroText}</p></div>
         <span className={styles.onlineBadge}><i /> {copy.badge}</span>
       </header>
-      <section className={styles.library} id="remote-library" aria-labelledby="library-title">
+      {SUBMISSIONS_OPEN && <section className={styles.library} id="remote-library" aria-labelledby="library-title">
         <span className={styles.step}>{copy.step1}</span>
         <div className={styles.libraryCopy}><span className={styles.eyebrow}>{copy.libraryEyebrow}</span><h2 id="library-title">{copy.libraryTitle}</h2><p>{copy.libraryText}</p></div>
         <div className={styles.libraryAction}><a className={styles.primary} href={DEFAULT_LIBRARY_URL} target="_blank" rel="noopener noreferrer"><Icon name="folder" /> {copy.openFolder}<Icon name="external" /></a></div>
-      </section>
+      </section>}
       <section id="remote-submit" className={styles.submission} aria-labelledby="submit-title">
-        <div className={styles.sectionHead}><span className={styles.step}>{copy.step2}</span><div><h2 id="submit-title">{copy.submitTitle}</h2><p>{copy.submitText}</p></div></div>
+        <div className={styles.sectionHead}>{SUBMISSIONS_OPEN && <span className={styles.step}>{copy.step2}</span>}<div><h2 id="submit-title">{copy.submitTitle}</h2><p>{copy.submitText}</p></div></div>
         {SUBMISSIONS_OPEN
           ? <div className={styles.howTo} id="upload-how-to">
             <div className={styles.howToHead}><Icon name="upload" /><strong>{copy.howToTitle}</strong></div>

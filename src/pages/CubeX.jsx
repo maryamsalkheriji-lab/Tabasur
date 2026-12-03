@@ -31,14 +31,14 @@ const DICT = {
     ]},
     programs: { eyebrow: 'برامجنا ومبادراتنا', title: 'برامج تصنع الأثر',
       tabsur: { badge: registrationStatus.ar, title: 'معسكر تَبصَّر', sub: 'TABSUR · تسويق المدن', desc: '4 أيام لرواية تحوّل المدينة المنورة بصريًا.', cta: 'زيارة الموقع ←' },
-      madinah: { href: MADINAH_TECH_URL, cta: 'زيارة الموقع ←', badge: 'التسجيل مفتوح', title: 'مدينة تِك', desc: 'مبادرة تقنية تجمع المواهب وروّاد الأعمال لتطوير الأفكار وتحويلها إلى حلول مبتكرة.', meta: 'تعرّف على البرنامج' },
+      madinah: { href: MADINAH_TECH_URL, cta: 'زيارة الموقع ←', ended: true, badge: 'انتهى التسجيل', title: 'مدينة تِك', desc: 'مبادرة تقنية تجمع المواهب وروّاد الأعمال لتطوير الأفكار وتحويلها إلى حلول مبتكرة.', meta: 'تعرّف على البرنامج' },
       medai: { href: 'https://medai.sa/ar', cta: 'زيارة الموقع ←', ended: true, badge: 'انتهى الملتقى', title: 'معسكر وهاكاثون ملتقى الذكاء الاصطناعي', desc: 'تحدٍّ تقني لحلول ذكية لمشكلات حقيقية.', meta: 'فِرَق من 2–4' }
     },
     value: { eyebrow: 'الأثر', title: 'الأثر الذي نصنعه', points: ['قرارات أوضح وتسريع تطوير الأفكار', 'مبادرات بأهداف واضحة', 'خبرات وشراكات مؤثرة', 'رفع جاهزية الفرق', 'تقليل مخاطر التنفيذ', 'قياس النتائج وفرص نمو مستدامة'] },
     partners: { title: 'شركاء النجاح', pending: 'نعلن عن شركاء النجاح قريبًا.' },
     leadership: { kicker: 'CEO', name: 'وفاء العمري', role: 'الرئيس التنفيذي', bio: 'تقود كيوبكس من فهم عميق للتحديات المؤسسية.', extra: 'تصميم البرامج، وبناء الشراكات، وتحويل المبادرة إلى نتيجة — هذا ما يقودها كل يوم.', tags: ['منظومات الابتكار', 'ريادة الأعمال', 'الشراكات الاستراتيجية'] },
     contact: { title: 'عندك تحدٍّ يستحق حلًّا؟', desc: 'ابدأ معنا من التحدي.', cta1: 'تواصل مع كيوبكس ←', cta2: 'موقع معسكر تَبصَّر' },
-    footer: { tagline: 'شريكك من التحدي إلى الفرصة، ومن الفكرة إلى الأثر', desc: 'نصمّم وننفّذ منظومات الابتكار وريادة الأعمال.', colCompany: 'الشركة', colPrograms: 'البرامج', colContact: 'تواصل', linkAbout: 'من نحن', linkServices: 'خدماتنا', linkLeadership: 'القيادة', linkTabsur: 'معسكر تَبصَّر', linkMadinah: 'مدينة تِك', linkMedai: 'معسكر وهاكاثون MED AI — انتهى الملتقى', copyright: '© 2026 كيوبكس · جميع الحقوق محفوظة', mono: 'FROM CHALLENGE TO VENTURE' }
+    footer: { tagline: 'شريكك من التحدي إلى الفرصة، ومن الفكرة إلى الأثر', desc: 'نصمّم وننفّذ منظومات الابتكار وريادة الأعمال.', colCompany: 'الشركة', colPrograms: 'البرامج', colContact: 'تواصل', linkAbout: 'من نحن', linkServices: 'خدماتنا', linkLeadership: 'القيادة', linkTabsur: 'معسكر تَبصَّر — انتهى التسجيل', linkMadinah: 'مدينة تِك — انتهى التسجيل', linkMedai: 'معسكر وهاكاثون MED AI — انتهى الملتقى', copyright: '© 2026 كيوبكس · جميع الحقوق محفوظة', mono: 'FROM CHALLENGE TO VENTURE' }
   },
   en: {
     nav: { sub: 'Innovation · Ventures', about: 'About', services: 'Services', programs: 'Programs', value: 'Impact', leadership: 'Leadership', judging: 'Judging', contact: 'Contact', langCurrent: 'EN', langAr: 'العربية', langEn: 'English' },
@@ -57,14 +57,14 @@ const DICT = {
     ]},
     programs: { eyebrow: 'Programs & Initiatives', title: 'Programs that make an impact',
       tabsur: { badge: registrationStatus.en, title: 'Tabsur Camp', sub: 'TABSUR · CITY MARKETING', desc: "4 days retelling Madinah's transformation, visually.", cta: 'Visit website →' },
-      madinah: { href: MADINAH_TECH_URL, cta: 'Visit website →', badge: 'Registration open', title: 'Madinah Tech', desc: 'A technology initiative bringing talent and entrepreneurs together to develop ideas into innovative solutions.', meta: 'Explore the program' },
+      madinah: { href: MADINAH_TECH_URL, cta: 'Visit website →', ended: true, badge: 'Registration has ended', title: 'Madinah Tech', desc: 'A technology initiative bringing talent and entrepreneurs together to develop ideas into innovative solutions.', meta: 'Explore the program' },
       medai: { href: 'https://medai.sa/ar', cta: 'Visit website →', ended: true, badge: 'Event ended', title: 'AI Forum Bootcamp & Hackathon', desc: 'A technical challenge for real-world AI solutions.', meta: 'Teams of 2–4' }
     },
     value: { eyebrow: 'Impact', title: 'The impact we create', points: ['Clearer decisions & faster ideas', 'Initiatives with clear goals', 'Expert & strategic partners', 'Stronger team readiness', 'Lower execution risk', 'Measurable results & growth'] },
     partners: { title: 'Our Partners', pending: 'Our partners will be announced soon.' },
     leadership: { kicker: 'CEO', name: 'Wafa Alomari', role: 'Chief Executive Officer', bio: 'Leads CubeX with a deep understanding of institutional challenges.', extra: 'Program design, partnerships, and turning initiative into results — every day.', tags: ['Innovation Systems', 'Entrepreneurship', 'Strategic Partnerships'] },
     contact: { title: 'Have a challenge worth solving?', desc: 'Start with us — from challenge to venture.', cta1: 'Talk to CubeX →', cta2: 'Visit Tabsur Camp' },
-    footer: { tagline: 'From challenge to opportunity, from idea to impact', desc: 'We design and run innovation & venture systems.', colCompany: 'Company', colPrograms: 'Programs', colContact: 'Contact', linkAbout: 'About', linkServices: 'Services', linkLeadership: 'Leadership', linkTabsur: 'Tabsur Camp', linkMadinah: 'Madinah Tech', linkMedai: 'MED AI Bootcamp & Hackathon — Event ended', copyright: '© 2026 CubeX · All rights reserved', mono: 'FROM CHALLENGE TO VENTURE' }
+    footer: { tagline: 'From challenge to opportunity, from idea to impact', desc: 'We design and run innovation & venture systems.', colCompany: 'Company', colPrograms: 'Programs', colContact: 'Contact', linkAbout: 'About', linkServices: 'Services', linkLeadership: 'Leadership', linkTabsur: 'Tabsur Camp — Registration ended', linkMadinah: 'Madinah Tech — Registration ended', linkMedai: 'MED AI Bootcamp & Hackathon — Event ended', copyright: '© 2026 CubeX · All rights reserved', mono: 'FROM CHALLENGE TO VENTURE' }
   }
 }
 
@@ -306,8 +306,8 @@ export default function CubeX() {
                   <img src={A + 'tabsur-logo-black.png'} alt="تَبصَّر" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </span>
                 <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 0 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 13px', borderRadius: 999, background: 'rgba(93,232,168,.16)', border: '1px solid rgba(93,232,168,.3)', fontSize: 11.5, fontWeight: 600, color: '#5DE8A8' }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#5DE8A8', animation: 'cxPulse 2s ease-in-out infinite' }} />{t.programs.tabsur.badge}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 13px', borderRadius: 999, background: 'rgba(179,166,199,.12)', border: '1px solid rgba(179,166,199,.24)', fontSize: 11.5, fontWeight: 600, color: '#B3A6C7' }}>
+                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#B3A6C7' }} />{t.programs.tabsur.badge}
                   </span>
                   <h3 style={{ marginTop: 12, fontSize: typography.card, fontWeight: 700, color: '#fff', letterSpacing: '-.02em' }}>{t.programs.tabsur.title}</h3>
                   <span style={{ display: 'block', marginTop: 4, fontFamily: "'IBM Plex Mono',monospace", fontSize: 10.5, letterSpacing: '.16em', color: '#8F7BB8' }}>{t.programs.tabsur.sub}</span>

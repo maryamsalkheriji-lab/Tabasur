@@ -4,8 +4,10 @@ export const VIDEO_ACCEPT = 'video/*,.mp4,.mov,.webm,.m4v'
 // Shared raw-footage folder shown to every visitor on the public remote page.
 export const DEFAULT_LIBRARY_URL = 'https://drive.google.com/drive/folders/1R0C4MsoTgcqEP9JdHGxZp-Ld2UKRpzGr'
 // Submissions (2026-11-10): one video per team, uploaded from /tabsur/submit through /api/submissions into the
-// organizer's private Drive. The public per-track folders were retired; SUBMISSIONS_OPEN only switches the remote page copy.
-export const SUBMISSIONS_OPEN = true
+// organizer's private Drive. The public per-track folders were retired. SUBMISSIONS_OPEN switches the remote and submit
+// pages between the open flow and the ended state; since 2026-12-03 registration and submissions have ended (judging phase).
+// The server still enforces the admin settings (open + deadline) on its own.
+export const SUBMISSIONS_OPEN = false
 export const SUBMIT_PATH = '/tabsur/submit'
 export function submitPathForTrack(trackId) {
   return remoteTracks.some(track => track.id === trackId) ? `${SUBMIT_PATH}?track=${trackId}` : SUBMIT_PATH

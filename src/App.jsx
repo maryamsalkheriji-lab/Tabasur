@@ -6,7 +6,6 @@ import CubeX from './pages/CubeX'
 import Home from './pages/Home'
 import Register from './pages/Register'
 import Admin from './pages/Admin'
-import SponsorRegister from './pages/SponsorRegister'
 import ScrollToTop from './components/ScrollToTop'
 import { LanguageProvider } from './lib/language'
 // منصة التحكيم تُحمَّل عند الطلب (chunk مستقل) حتى لا تثقل الصفحة الرئيسية
@@ -38,8 +37,8 @@ export default function App() {
       {/* ─── صفحة التسجيل: لها ناف وفوتر خاصين ─── */}
       <Route path="/register" element={<LanguageProvider><Register /></LanguageProvider>} />
 
-      {/* ─── صفحة تسجيل الرعاة ─── */}
-      <Route path="/sponsor-register" element={<LanguageProvider><SponsorRegister /></LanguageProvider>} />
+      {/* ─── تسجيل الرعاة انتهى أيضًا (2026-12-03): الرابط القديم يعرض صفحة «انتهى التسجيل» ─── */}
+      <Route path="/sponsor-register" element={<LanguageProvider><Register /></LanguageProvider>} />
 
       {/* ─── صفحة الأدمن: مستقلة بالكامل ─── */}
       <Route path="/admin" element={<Admin />} />

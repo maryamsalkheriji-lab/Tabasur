@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { sponsors } from '../lib/camp'
 import { useLanguage } from '../lib/language'
 import LanguageToggle from './LanguageToggle'
 import styles from './Navbar.module.css'
@@ -52,7 +51,7 @@ export default function Navbar({ theme, onToggleTheme }) {
         <a href="/tabsur#who"      onClick={() => setMenuOpen(false)}>{nav.who}</a>
         <a href="/tabsur#timeline" onClick={() => setMenuOpen(false)}>{nav.days}</a>
         <a href="/tabsur#partners" onClick={() => setMenuOpen(false)}>{nav.partners}</a>
-        <a href="/tabsur#sponsors" onClick={() => setMenuOpen(false)}>{sponsors.length ? nav.sponsors : nav.sponsorRegister}</a>
+        <a href="/tabsur#sponsors" onClick={() => setMenuOpen(false)}>{nav.sponsors}</a>
       </div>
 
       <div className={styles.navRight}>
