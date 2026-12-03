@@ -1,6 +1,7 @@
+// التسجيل مغلق بمساريه الحضوري والأونلاين منذ 2026-12-03
 export const registrationStatus = {
-  ar: 'التسجيل الحضوري مغلق · التسجيل متاح للأونلاين فقط',
-  en: 'In-person registration is closed · Online registration only',
+  ar: 'التسجيل مغلق',
+  en: 'Registration is closed',
 }
 
 // الرعاة المؤكدون: { name, logo, ratio } — ratio = عرض الشعار ÷ ارتفاعه بعد قصّ الحواف،

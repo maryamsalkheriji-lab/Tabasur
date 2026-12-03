@@ -33,10 +33,7 @@ function Hero() {
             {h.desc}
           </p>
           <div className={`${styles.heroCtas} reveal`}>
-            <Link className="btn btn-primary" to="/register">
-              {h.register} <span className="arrow">→</span>
-            </Link>
-            <a className={`btn ${styles.heroGhost}`} href="#about">{h.about}</a>
+            <a className="btn btn-primary" href="#about">{h.about}</a>
             <Link className={`btn ${styles.heroGhost}`} to="/tabsur/remote">{h.remote} <span className="arrow">{h.remoteArrow}</span></Link>
             <Link className={`btn ${styles.heroGhost}`} to="/tabsur/submit">{h.submit} <span className="arrow">{h.remoteArrow}</span></Link>
           </div>
@@ -589,7 +586,7 @@ function Sponsors() {
 
 /* ─── CTA ─── */
 function CTA() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const c = t.home.cta
   return (
     <section className={`section cta ${styles.cta}`} id="cta">
@@ -603,17 +600,10 @@ function CTA() {
           {c.text}
         </p>
         <div className="reveal" style={{display:'flex',flexWrap:'wrap',gap:'12px',justifyContent:'center'}}>
-          <Link to="/register" className="btn btn-primary" style={{fontSize:'16px',padding:'19px 38px'}}>
-            {c.button} <span className="arrow">→</span>
-          </Link>
           <Link to="/tabsur/submit" className="btn btn-ghost" style={{fontSize:'16px',padding:'19px 38px'}}>
             {c.submitButton} <span className="arrow">→</span>
           </Link>
         </div>
-        <p className="reveal">{registrationStatus[lang]}</p>
-        <span className="reveal" style={{fontSize:'12px',color:'var(--ink-400)',letterSpacing:'0.1em',marginTop:'4px'}}>
-          {c.note}
-        </span>
       </div>
     </section>
   )

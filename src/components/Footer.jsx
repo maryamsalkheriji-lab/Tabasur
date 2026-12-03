@@ -31,7 +31,6 @@ export default function Footer({ compact = false }) {
               <li><Link to="/tabsur/remote">{f.remote}</Link></li>
               <li><a href="/tabsur#timeline">{f.timeline}</a></li>
               <li><a href="/tabsur#outputs">{f.outputs}</a></li>
-              <li><Link to="/register">{f.register}</Link></li>
             </ul>
           </div>
           <div className={styles.col}>

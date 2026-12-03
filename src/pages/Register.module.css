@@ -231,6 +231,19 @@
 .receipt strong { color: var(--green-700); }
 .successActions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 4px; }
 
+/* Registration closed */
+.closedShell { align-items: center; justify-items: center; }
+@media (min-width: 1024px) {
+  .closedShell { grid-template-columns: 1fr; max-width: 760px; }
+}
+.closedCard { width: 100%; max-width: 640px; }
+.closedCard .introEyebrow { margin-bottom: -8px; }
+.closedIcon { background: linear-gradient(135deg, var(--mauve-400), var(--mauve-600)); box-shadow: 0 16px 40px -12px rgba(117,89,143,0.42); }
+.closedNote {
+  color: var(--ink-500); font-size: 14px; line-height: 1.8; max-width: 44ch;
+  padding-top: 16px; border-top: 1px solid var(--rule);
+}
+
 /* Footer */
 .footer {
   position: relative; z-index: 3;

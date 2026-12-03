@@ -81,8 +81,13 @@ revoke update, delete, truncate, references, trigger on table public.registratio
 revoke update, delete, truncate, references, trigger on table public.sponsor_registrations from anon, authenticated;
 
 -- ---------------------------------------------------------------------
--- 4) تسجيل المشاركين: إضافة فقط، مع فحص البيانات
+-- 4) تسجيل المشاركين: مغلق منذ 2026-12-03 (supabase/registration-closed-2026-12-03.sql)
+--    لا سياسة إضافة ولا صلاحية insert للموقع. لإعادة الفتح: أزل التعليق عن
+--    السياسة التالية وأضف: grant insert on table public.registrations to anon, authenticated;
 -- ---------------------------------------------------------------------
+revoke insert on table public.registrations from anon, authenticated;
+
+/*
 create policy "public can submit a registration"
   on public.registrations
   for insert
@@ -100,6 +105,7 @@ create policy "public can submit a registration"
     and (social_account is null or (char_length(social_account::text) <= 500 and social_account::text ~* '^https?://'))
     and char_length(coalesce(notes::text, '')) <= 2000
   );
+*/
 
 create policy "admins can read registrations"
   on public.registrations

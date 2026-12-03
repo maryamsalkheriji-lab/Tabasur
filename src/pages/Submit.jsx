@@ -560,7 +560,7 @@ export default function Submit() {
                   {status === 'checking' && <span className={styles.chipMuted}>{copy.members.checking}</span>}
                   {status === 'ok' && <span className={styles.chipOk}><Icon name="check" /> {member.name} · {copy.members.ok}</span>}
                   {status === 'in_team' && <span className={styles.chipBad}><Icon name="x" /> {member.name ? `${member.name} · ` : ''}{copy.members.inTeam}</span>}
-                  {status === 'not_registered' && <span className={styles.chipBad}><Icon name="x" /> {copy.members.notRegistered} · <Link to="/register">{copy.members.registerLink}</Link></span>}
+                  {status === 'not_registered' && <span className={styles.chipBad}><Icon name="x" /> {copy.members.notRegistered}</span>}
                   {status === 'invalid' && <span className={styles.chipBad}><Icon name="x" /> {copy.members.invalid}</span>}
                   {status === 'duplicate' && <span className={styles.chipBad}><Icon name="x" /> {copy.members.duplicate}</span>}
                 </div>
